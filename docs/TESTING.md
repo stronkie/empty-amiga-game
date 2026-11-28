@@ -53,3 +53,7 @@ After a build, give Mark the ADF (Downloads + Dropbox) and ask him to test on hi
 Amiga 500 / ACA500 / WinUAE. His CF card has an AGS2 "Game Selector" with all games
 (WHDLoad versions).
 
+
+### More tools (from Stronkie's Rescue Tycoon, 2026-11-28)
+- `tools/fixbr_vasm.py` (run from a game repo with `src/main.s`): assembles with vasm and turns every short branch that is out of range (`error 2029`) into a normal one, until it assembles. Extra vasm options as arguments (`-DDEMO=1`).
+- `tools/harness_musashi/`: the Musashi-based harness of Dev Tycoon (`sh build.sh`). Its blitter does the C+D fills (BLTCON0 `03fa`/`030a`) of the FillRect in Dev Tycoon / Rescue Tycoon that `tools/amiga.c` does not emulate, and has `dumpw SYMBOL count` too. Use it for games built on the Dev Tycoon framework. Mouse taps need the `MouseX/MouseY` symbols (not for slaves: use `press KEY`). `key` waits until the game stops polling (up to 3000 frames) - in a game that polls all the time use `press` + `run n`.
