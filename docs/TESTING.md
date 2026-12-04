@@ -57,3 +57,9 @@ Amiga 500 / ACA500 / WinUAE. His CF card has an AGS2 "Game Selector" with all ga
 ### More tools (from Stronkie's Rescue Tycoon, 2026-11-28)
 - `tools/fixbr_vasm.py` (run from a game repo with `src/main.s`): assembles with vasm and turns every short branch that is out of range (`error 2029`) into a normal one, until it assembles. Extra vasm options as arguments (`-DDEMO=1`).
 - `tools/harness_musashi/`: the Musashi-based harness of Dev Tycoon (`sh build.sh`). Its blitter does the C+D fills (BLTCON0 `03fa`/`030a`) of the FillRect in Dev Tycoon / Rescue Tycoon that `tools/amiga.c` does not emulate, and has `dumpw SYMBOL count` too. Use it for games built on the Dev Tycoon framework. Mouse taps need the `MouseX/MouseY` symbols (not for slaves: use `press KEY`). `key` waits until the game stops polling (up to 3000 frames) - in a game that polls all the time use `press` + `run n`.
+
+### Harness extras (from Stronkie Station Tycoon, 2026-12-04)
+- `tools/harness_musashi`: `watch SYMBOL bytes` reports every write into that range with the pc and routine (find who overwrites data).
+- Key names `F6`-`F9`, `CTRL`, `LSHIFT`, `RSHIFT`, `LALT`, `RALT`, `LAMIGA`, `RAMIGA` for `press` / `down` / `up` (dev-mode combos like CTRL + ALT + D).
+- `clickat` / `tap` / `mouse` move the pointer in steps of 6 pixels (up to 150 frames): with 20-pixel steps the 8-bit mouse counters wrapped when a game frame took longer than one harness frame, and clicks landed in the wrong place.
+- Station Tycoon has a small own print kit (`tools/print/make_print.py` in stronkie/amigaidle): manual, box and labels from screenshots + the logo, a quick start for a new game.

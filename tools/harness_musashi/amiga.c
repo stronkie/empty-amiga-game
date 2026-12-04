@@ -404,8 +404,14 @@ static void cia_write(uint32_t a, uint8_t v) {
 static int inrange_ok(uint32_t a) {
 	return memptr(a) != NULL;
 }
+static uint32_t watch_lo = 0, watch_hi = 0;      /* "watch SYMBOL bytes": report writes there */
+static const char *symname(uint32_t pc, uint32_t *off);
 static void check_vec_write(uint32_t a) {
 	if (a < 0x400 && !(whd && a >= 4 && a < 8)) err("write to vector table at %06x%s", a, 0);
+	if (a >= watch_lo && a < watch_hi) {
+		uint32_t off, pc = m68k_get_reg(NULL, M68K_REG_PPC); const char *n = symname(pc, &off);
+		fprintf(stderr, "   watch: write at %06x (+%u) by pc=%06x %s+%u\n", a, a - watch_lo, pc, n ? n : "?", off);
+	}
 }
 unsigned int m68k_read_memory_8(unsigned int a) {
 	a &= 0xffffff;
@@ -672,7 +678,9 @@ static void run_frame(void) {
 	if (target_mx >= 0 && sym_mx) {
 		int cx = (int16_t)rd16(sym_mx), cy = (int16_t)rd16(sym_my);
 		int dx = target_mx - cx, dy = target_my - cy;
-		if (dx > 20) dx = 20; if (dx < -20) dx = -20; if (dy > 20) dy = 20; if (dy < -20) dy = -20;
+		/* small steps: a game frame can take longer than one harness frame, and the
+		   8 bit mouse counters must not wrap before the game reads them */
+		if (dx > 6) dx = 6; if (dx < -6) dx = -6; if (dy > 6) dy = 6; if (dy < -6) dy = -6;
 		mousex += dx; mousey += dy;
 		if (!dx && !dy) target_mx = -1;
 	}
@@ -686,7 +694,8 @@ static void runframes(int n) { for (int i = 0; i < n && !done; i++) run_frame();
 static int keycode(const char *s) {
 	struct { const char *n; int c; } t[] = {
 		{"ESC",0x45},{"SPACE",0x40},{"RETURN",0x44},{"BACK",0x41},{"DEL",0x46},{"UP",0x4c},{"DOWN",0x4d},{"RIGHT",0x4e},{"LEFT",0x4f},
-		{"F1",0x50},{"F2",0x51},{"F3",0x52},{"F4",0x53},{"F5",0x54},{"F10",0x59},{"HELP",0x5f},{"TAB",0x42},{0,0}};
+		{"F1",0x50},{"F2",0x51},{"F3",0x52},{"F4",0x53},{"F5",0x54},{"F6",0x55},{"F7",0x56},{"F8",0x57},{"F9",0x58},{"F10",0x59},{"HELP",0x5f},{"TAB",0x42},
+		{"CTRL",0x63},{"LSHIFT",0x60},{"RSHIFT",0x61},{"LALT",0x64},{"RALT",0x65},{"LAMIGA",0x66},{"RAMIGA",0x67},{0,0}};
 	for (int i = 0; t[i].n; i++) if (!strcasecmp(s, t[i].n)) return t[i].c;
 	const char *row1 = "1234567890", *rq = "QWERTYUIOP", *ra = "ASDFGHJKL", *rz = "ZXCVBNM";
 	char c = s[0]; if (c >= 'a' && c <= 'z') c -= 32;
@@ -756,10 +765,10 @@ script:;
 			long long start = frames; int quiet = 0;
 			while (!done && frames - start < 3000) { long long pf = poll_frame; run_frame(); if (poll_frame > pf && poll_frame == frames - 1) quiet++; else quiet = 0; if (quiet >= 3) break; }
 		}
-		else if (!strcmp(cmd, "mouse")) { target_mx = atoi(a); target_my = atoi(b); for (int i = 0; i < 40 && target_mx >= 0; i++) run_frame(); runframes(2); }
+		else if (!strcmp(cmd, "mouse")) { target_mx = atoi(a); target_my = atoi(b); for (int i = 0; i < 150 && target_mx >= 0; i++) run_frame(); runframes(2); }
 		else if (!strcmp(cmd, "click")) { lmb = 1; runframes(3); lmb = 0; runframes(atoi(a) > 0 ? atoi(a) : 4); }
-		else if (!strcmp(cmd, "clickat")) { target_mx = atoi(a); target_my = atoi(b); for (int i = 0; i < 40 && target_mx >= 0; i++) run_frame(); runframes(2); lmb = 1; runframes(3); lmb = 0; runframes(c[0] ? atoi(c) : 6); }
-		else if (!strcmp(cmd, "tap")) { target_mx = atoi(a); target_my = atoi(b); for (int i = 0; i < 40 && target_mx >= 0; i++) run_frame(); runframes(2); lmb = 1; runframes(3); lmb = 0; runframes(2);
+		else if (!strcmp(cmd, "clickat")) { target_mx = atoi(a); target_my = atoi(b); for (int i = 0; i < 150 && target_mx >= 0; i++) run_frame(); runframes(2); lmb = 1; runframes(3); lmb = 0; runframes(c[0] ? atoi(c) : 6); }
+		else if (!strcmp(cmd, "tap")) { target_mx = atoi(a); target_my = atoi(b); for (int i = 0; i < 150 && target_mx >= 0; i++) run_frame(); runframes(2); lmb = 1; runframes(3); lmb = 0; runframes(2);
 			long long start = frames; int quiet = 0;
 			while (!done && frames - start < 3000) { long long pf = poll_frame; run_frame(); if (poll_frame > pf && poll_frame == frames - 1) quiet++; else quiet = 0; if (quiet >= 3) break; }
 			fprintf(stderr, "   tap %s,%s settled after %lld frames\n", a, b, frames - start); }
@@ -775,6 +784,7 @@ script:;
 			for (int i = 0; i < n; i++) printf("%d%c", (int16_t)rd16(ad + i * 2), (i % 23 == 22) ? '\n' : ' ');
 			printf("\n");
 		}
+		else if (!strcmp(cmd, "watch")) { watch_lo = sym(a); watch_hi = watch_lo + (b[0] ? atoi(b) : 2); }
 		else if (!strcmp(cmd, "peek")) {
 			uint32_t ad = sym(a); int v = !strcmp(b, "l") ? (int)rd32(ad) : !strcmp(b, "b") ? *memptr(ad) : (int16_t)rd16(ad);
 			printf("%s = %d\n", a, v); fflush(stdout);
