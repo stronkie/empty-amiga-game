@@ -63,3 +63,7 @@ Amiga 500 / ACA500 / WinUAE. His CF card has an AGS2 "Game Selector" with all ga
 - Key names `F6`-`F9`, `CTRL`, `LSHIFT`, `RSHIFT`, `LALT`, `RALT`, `LAMIGA`, `RAMIGA` for `press` / `down` / `up` (dev-mode combos like CTRL + ALT + D).
 - `clickat` / `tap` / `mouse` move the pointer in steps of 6 pixels (up to 150 frames): with 20-pixel steps the 8-bit mouse counters wrapped when a game frame took longer than one harness frame, and clicks landed in the wrong place.
 - Station Tycoon has a small own print kit (`tools/print/make_print.py` in stronkie/amigaidle): manual, box and labels from screenshots + the logo, a quick start for a new game.
+
+
+### Key combos in vAmigaWeb (from the DEV key change, 2026-12-05)
+`emu/test3.py` = `test2.py` + key combos: `"40:Control+KeyD"` holds the modifiers through Playwright, `"40:RAW63-64-22"` sends Amiga raw keys straight into the emulator. Note: in our tests ALT never reached the games this way (not even the working CTRL + ALT + D of Slot Machine), so check DEV keys in the 68000 harness (`down CTRL` / `down LALT` / `key D`) or on Mark's A500. Also: Kickstart 1.x clears BSS hunks only up to 256 KB and some games (Snake Enhanced) have almost no chip memory left - a few bytes more can stop them booting; check the boot test after every change.
