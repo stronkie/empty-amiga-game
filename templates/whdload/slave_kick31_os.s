@@ -1,7 +1,7 @@
 ;*---------------------------------------------------------------------------
 ;  whdload.s - WHDLoad slave for Stronkie's Cafe (Kickstart 3.1 booter)
 ;  Based on Wepl's kick31.asm example (public domain).  WHDLoad starts a real
-;  Kickstart 3.1 (40.068, needs DEVS:Kickstarts/kick40068.A500 + .RTB) with
+;  Kickstart 3.1 (40.063, needs DEVS:Kickstarts/kick40063.A600 + .RTB) with
 ;  the game drawer as a hard disk, then runs Cafe (the loader) from there.
 ;  Cafe1:, Cafe2: and Cafe3: are assigned to that drawer, so the cafe finds
 ;  every game without disk swapping.  1 MB chip memory, like an Amiga 500.

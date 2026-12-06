@@ -4,7 +4,7 @@ Read and change files on Mark's CF card image (`StronkieSoft_betatester_CF.img`,
 DH0: Workbench and DH1: Games, both FFS `DOS\1`) without an Amiga.
 
 - `ffs.py` - class `FFS(img, lowcyl, highcyl)`: `path()`, `entries()`, `readfile()`, `create()`
-  (replaces a file of the same name), `delete()`, `mkdir()`, `close()` (writes the bitmap). DH1 on the
+  (replaces a file of the same name), `delete()`, `rmtree()` (a drawer with everything in it), `mkdir()`, `close()` (writes the bitmap). DH1 on the
   beta tester image is cylinders 206 - 1899 (16 heads, 63 sectors); DH0 is 2 - 205.
 - `ffscheck.py <img>` - walks DH1 and checks checksums, double-used blocks and the bitmap.
   Run it before and after a change: the numbers must stay the same (the image has 4 lost blocks).

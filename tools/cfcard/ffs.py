@@ -125,6 +125,14 @@ class FFS:
             s.setfree(ext,True); cur=s.blk(ext)
         s._unlink(dirblk,h,name); s.setfree(h,True)
         return True
+    def rmtree(s,dirblk,name):
+        """delete a file or a whole drawer (with everything in it) -> number of entries deleted"""
+        h=s.lookup(dirblk,name)
+        if not h: return 0
+        if s.sl(s.blk(h),508)==-3: s.delete(dirblk,name); return 1
+        n=0
+        for nm,eh,t in list(s.entries(h)): n+=s.rmtree(h,nm)
+        s._unlink(dirblk,h,name); s.setfree(h,True); return n+1
     @staticmethod
     def checkname(name):
         # AmigaDOS file/drawer names are at most 30 characters (longer names break

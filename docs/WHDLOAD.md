@@ -30,7 +30,8 @@ Stronkie's Cafe, which runs Mark's other games) can not use the no-Kickstart sla
 `kick31.asm`) boots a real **Kickstart 3.1** inside WHDLoad, makes the slave's `data/` drawer a hard
 disk (HDINIT), assigns volume names to it (DOSASSIGN) and runs the game's program from there
 (BOOTDOS). 1 MB chip, no fast memory, 68000 (NO68020). The player needs WHDLoad and
-`DEVS:Kickstarts/kick40068.A500` (+ `.RTB`) - say so in the ReadMe.
+`DEVS:Kickstarts/kick40063.A600` (+ `.RTB`; the Kickstart 3.1 40.063 ROM of the A500/A600 - with
+`NO68020` kick31.s takes only this one, 40.068 A1200/A4000 need a 68020) - say so in the ReadMe.
 
 Build (vasm, hunk exe):
 
