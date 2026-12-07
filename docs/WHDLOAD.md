@@ -48,3 +48,9 @@ vasmm68k_mot -quiet -m68000 -Fhunkexe -nosym -I<dir with slave_ver.i> \
 - Do not set `DEBUG` (vasm sees it as a directive). Cafe's `tools/make_whd.py` builds the slave,
   the icon (default tool WHDLoad, `SLAVE=`, `PRELOAD`) and the .lha/.zip with `data/`.
 - Untested in vAmigaWeb (no WHDLoad there): test it on the CF card.
+
+### Hunks that do not fit in EXPMEM (from Stronkie's Soccer Manager, 2026-12-07)
+`slave_baseball.s` now puts a non-chip hunk into chip memory (BASEMEM) when EXPMEM is full,
+instead of stopping with "can't load". Soccer Manager V0.3 grew to 260 KB of code+data with
+EXPMEM $40000 and its WHDLoad version did not start. Test every slave in the harness
+(`amiga Game.slave datadir script`) - a resload_Abort right after GetFileSize means the load failed.

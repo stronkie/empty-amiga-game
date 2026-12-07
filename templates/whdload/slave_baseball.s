@@ -457,10 +457,16 @@ LoadGame:
 	cmp.l	#BASEMEM,ChipPtr-V(a5)
 	bhi	LoadFail
 	bra.s	.an
-.fast:	move.l	FastPtr-V(a5),(a2)+
-	add.l	d0,FastPtr-V(a5)
-	move.l	FastPtr-V(a5),d1
-	cmp.l	FastEnd-V(a5),d1
+.fast:	move.l	FastPtr-V(a5),d1		; other memory, or chip when it is full
+	add.l	d0,d1				; (Soccer Manager V0.3 grew past EXPMEM
+	cmp.l	FastEnd-V(a5),d1		;  and did not start: 2026-12-07)
+	bhi.s	.tochip
+	move.l	FastPtr-V(a5),(a2)+
+	move.l	d1,FastPtr-V(a5)
+	bra.s	.an
+.tochip:	move.l	ChipPtr-V(a5),(a2)+
+	add.l	d0,ChipPtr-V(a5)
+	cmp.l	#BASEMEM-$8000,ChipPtr-V(a5)
 	bhi	LoadFail
 .an:	dbf	d7,.al
 	; clear all hunks (BSS and the ends of the others)
