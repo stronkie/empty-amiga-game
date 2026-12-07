@@ -95,7 +95,7 @@ static void err(const char *fmt, uint32_t a, uint32_t b) {
 		if (warnlimit > 55) {   /* first errors: a rough call stack */
 			uint32_t sp = m68k_get_reg(NULL, M68K_REG_A7);
 			fprintf(stderr, "     stack:");
-			for (int i = 0; i < 48; i++) { uint32_t v = rd32(sp + i * 4); if (v >= 0xc08000 && v < 0xc10000) { uint32_t o; const char *nm = symname(v, &o); fprintf(stderr, " %s+%u", nm, o); } }
+			for (int i = 0; i < 48; i++) { uint32_t v = rd32(sp + i * 4); if (v >= 0xc08000 && v < 0xd00000) { uint32_t o; const char *nm = symname(v, &o); fprintf(stderr, " %s+%u", nm, o); } }
 			fprintf(stderr, "\n     d0=%08x d1=%08x a0=%08x a1=%08x a2=%08x\n", m68k_get_reg(NULL,M68K_REG_D0), m68k_get_reg(NULL,M68K_REG_D1), m68k_get_reg(NULL,M68K_REG_A0), m68k_get_reg(NULL,M68K_REG_A1), m68k_get_reg(NULL,M68K_REG_A2));
 		}
 	}
@@ -410,7 +410,7 @@ static void check_vec_write(uint32_t a) {
 	if (a < 0x400 && !(whd && a >= 4 && a < 8)) err("write to vector table at %06x%s", a, 0);
 	if (a >= watch_lo && a < watch_hi) {
 		uint32_t off, pc = m68k_get_reg(NULL, M68K_REG_PPC); const char *n = symname(pc, &off);
-		fprintf(stderr, "   watch: write at %06x (+%u) by pc=%06x %s+%u\n", a, a - watch_lo, pc, n ? n : "?", off);
+		fprintf(stderr, "   watch: write at %06x (+%u) by pc=%06x %s+%u d0=%08x d1=%08x d4=%08x d5=%08x\n", a, a - watch_lo, pc, n ? n : "?", off, m68k_get_reg(NULL,M68K_REG_D0), m68k_get_reg(NULL,M68K_REG_D1), m68k_get_reg(NULL,M68K_REG_D4), m68k_get_reg(NULL,M68K_REG_D5)); { uint32_t sp=m68k_get_reg(NULL,M68K_REG_A7); for(int i=0;i<12;i++){ uint32_t v=rd32(sp+i*4); if (v>=0xc08000 && v<0xd00000){ uint32_t o; const char*nm=symname(v,&o); fprintf(stderr,"      ret %s+%u\n",nm,o);} } }
 	}
 }
 unsigned int m68k_read_memory_8(unsigned int a) {
@@ -448,7 +448,7 @@ void m68k_write_memory_8(unsigned int a, unsigned int v) {
 void m68k_write_memory_16(unsigned int a, unsigned int v) {
 	a &= 0xffffff;
 	if (a & 1) err("word write at odd address %06x (address error)%s", a, 0);
-	uint8_t *p = memptr(a); if (p) { check_vec_write(a); p[0] = v >> 8; p[1] = v; return; }
+	uint8_t *p = memptr(a); if (p) { check_vec_write(a); if (a >= watch_lo && a < watch_hi) fprintf(stderr, "      value %d\n", (int)(int16_t)v); p[0] = v >> 8; p[1] = v; return; }
 	if ((a & 0xfff000) == 0xdff000) { custom_write(a & 0x1fe, v); return; }
 	err("word write outside RAM %06x%s", a, 0);
 }
