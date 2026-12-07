@@ -827,7 +827,7 @@ script:;
 		else if (!strcmp(cmd, "hold")) {     /* hold KEY frames */
 			int k = keycode(a); if (keyqh == keyqn) keyqh = keyqn = 0; keyq[keyqn++] = k; runframes(atoi(b)); keyq[keyqn++] = k | 0x80; runframes(6);
 		}
-		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u\n", pc, n, off); }
+		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u\n", pc, n, off); { uint32_t sp = m68k_get_reg(NULL, M68K_REG_A7); for (int k = 0; k < 48; k++) { uint32_t v = rd32(sp + k * 2); if (v >= 0xc00000 && v < 0xd00000) { uint32_t o2; const char *n2 = symname(v, &o2); if (n2) printf("  [sp+%d] %06x %s+%u\n", k * 2, v, n2, o2); } } } }
 		else fprintf(stderr, "unknown command %s\n", cmd);
 	}
 	if (sym_fc) printf("frames run %lld, game frames %u\n", frames, rd32(sym_fc));
