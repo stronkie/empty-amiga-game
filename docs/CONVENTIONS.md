@@ -19,7 +19,11 @@
 - A **hard disk installer** on the game disk (see `templates/installer/`) and a hard drive / CF card zip (a drawer with the game, its icon and the ReadMe).
 - A **WHDLoad version** for every release (see `WHDLOAD.md`) - F10 quits.
 - A **print kit**: instruction manual (A5 booklet PDF), 3D fold-up box (A3 PDF, with the system requirements) and disk labels (A4 PDF) - `printkit/`.
-- Music turned down so effects and voices can be heard; music on/off key (M).
+- **Music: always the Stronkie Music Kit** (`music/`, Mark's rule since 12-12-2026): the SMK player, the kit's
+  instruments (real instruments + drums, no tiny beeper waves), songs written with `music/smk` (intro, verse, chorus,
+  bridge, key change, dynamics, echo / harmony voices), mixed by the kit (title -21 LUFS, in-game -24 LUFS, left/right
+  balanced, so effects and voices stay on top) and checked (`mix.automix` / `smk_check.py`: no CHECK lines). Send Mark
+  the MP3 previews with the build. Music on/off key (M). Melodies: public domain or our own, never a film / game / pop theme.
 - A ReadMe on the disk with controls, requirements and the changelog.
 - Floppy builds are **packed** (`tools/pack`) so they load fast.
 

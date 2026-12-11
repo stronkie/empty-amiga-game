@@ -11,7 +11,8 @@ VOL="Stronkies Game"        # disk name
 VER=${VER:-0.1}
 mkdir -p build
 # 1. assemble (68000 only, Kickstart 3.1 target, no symbols in the release build)
-vasmm68k_mot -quiet -m68000 -Fhunkexe -kick1hunks -nosym -o build/$EXE src/main.s
+python3 tools/make_music.py          # Stronkie Music Kit: songs, sample bank, MP3 previews
+vasmm68k_mot -quiet -m68000 -Fhunkexe -kick1hunks -nosym -I build -I $AMIGA_TK/music/player -o build/$EXE src/main.s
 # 2. icon
 python3 $TK/tools/make_icon.py build/$EXE.info
 # 3. the floppy: packed program (loads ~2x faster), startup-sequence, ReadMe

@@ -392,6 +392,13 @@ static uint8_t cia_read(uint32_t a) {
 		return v;
 	}
 	if (a == 0xbfed01) { uint8_t r = cia_icr; cia_icr = 0; return r; }
+	/* CIA-B TOD counts horizontal lines (the Stronkie Music Kit keeps time with it) */
+	if (a == 0xbfd800 || a == 0xbfd900 || a == 0xbfda00) {
+		long long c = totalcyc + m68k_cycles_run() - linestart;
+		long long lines = frames * LINES + vpos + c / CYC_LINE;
+		int sh = a == 0xbfd800 ? 0 : a == 0xbfd900 ? 8 : 16;
+		return (uint8_t)(lines >> sh);
+	}
 	if (a == 0xbfec01) return cia_sdr;
 	if (a == 0xbfee01) return cia_cra;
 	return 0xff;

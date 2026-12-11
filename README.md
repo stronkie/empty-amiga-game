@@ -39,6 +39,7 @@ Then read, in this order:
 | `templates/whdload/` | three working WHDLoad slaves (no Kickstart image needed) |
 | `templates/installer/` | two hard disk installers that go on the game disk |
 | `printkit/` | manual (A5 booklet), 3D fold-up box (A3) and disk labels (A4) PDF makers |
+| `music/` | **Stronkie Music Kit**: the music for every game - 68000 ProTracker player (BPM, E-commands, fades), 27 home-made instruments, composer, A500 renderer, mixer + checks, MP3 previews - see music/README.md |
 | `intro/` | the Stronkie Soft boot intro (SSIntro): animated logo + music, runs before every game - see intro/README.md |
 | `art/stronkiesoft_logo.png` | the Stronkie Soft logo (loading screen + title) |
 | `emu/` | vAmigaWeb (GPL) with the free AROS ROMs + `test2.py` / `boot_shots.py`: boot an ADF headless in Chrome and take screenshots |

@@ -67,3 +67,11 @@ Amiga 500 / ACA500 / WinUAE. His CF card has an AGS2 "Game Selector" with all ga
 
 ### Key combos in vAmigaWeb (from the DEV key change, 2026-12-05)
 `emu/test3.py` = `test2.py` + key combos: `"40:Control+KeyD"` holds the modifiers through Playwright, `"40:RAW63-64-22"` sends Amiga raw keys straight into the emulator. Note: in our tests ALT never reached the games this way (not even the working CTRL + ALT + D of Slot Machine), so check DEV keys in the 68000 harness (`down CTRL` / `down LALT` / `key D`) or on Mark's A500. Also: Kickstart 1.x clears BSS hunks only up to 256 KB and some games (Snake Enhanced) have almost no chip memory left - a few bytes more can stop them booting; check the boot test after every change.
+
+
+### Music tests (Stronkie Music Kit, from Christmas Chaos V0.4, 2026-12-12)
+- `tools/harness_musashi/amiga.c` now emulates the CIA-B TOD (it counts screen lines), so the SMK player keeps
+  its real tempo in the harness. Script `audio out.wav` / `run N` / `audioend` records Paula (mono, 22050 Hz).
+- To check the 68000 player against the Python renderer: assemble a small program that calls `mt_init` and
+  `smk_frame` once a frame (see music/README.md), record 30 s, and compare the loudness envelope with
+  `smk.render.render(mod)` (they matched with 0.96 correlation and no tempo drift on Christmas Chaos).
