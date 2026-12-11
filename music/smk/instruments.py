@@ -116,7 +116,26 @@ def melodic(name, attack, loop, cyc, vol, octave=0, drive=0.0):
     return Inst(name, x, vol, len(attack), len(loop), cyc, octave=octave)
 
 
+SMALL = False     # set_small(True): lighter drums for games that must fit 512 KB
+
+
+def set_small(on=True):
+    """512 KB games: drums a fifth lower in sample rate and 25 % shorter (about 40 % less chip RAM)"""
+    global SMALL
+    SMALL = on
+    _cache.clear()
+
+
 def drum(name, x, vol, note):
+    x = np.asarray(x, float)
+    if SMALL and note >= 19:
+        r = 2 ** (-7 / 12)
+        n = int(len(x) * r * 0.75)
+        src = np.arange(n) / r
+        x = np.interp(src, np.arange(len(x)), lowpass(x, 0.6))
+        fade = max(1, n // 6)
+        x[-fade:] *= np.linspace(1, 0, fade)
+        note -= 7
     return Inst(name, norm(x), vol, cyc=0, note=note, kind='drum')
 
 

@@ -412,8 +412,11 @@ class Song:
                     continue
                 spec = DRUMKIT[ch]
                 inst, vel = spec[0], spec[1]
-                if inst not in self.inst:
-                    continue
+                if inst not in self.inst:          # not in this game's bank: the nearest one
+                    inst = {'ohat': 'hat', 'brush': 'snare', 'shaker': 'hat', 'clap': 'snare', 'timpani': 'tom',
+                            'orch': 'crash', 'sleigh': 'hat'}.get(inst, inst)
+                    if inst not in self.inst:
+                        continue
                 w = beat_weight(k, self.rpb)
                 dn = spec[2] if len(spec) > 2 else None
                 R[bi * bar + k][2] = self._cell(inst, None, self._vol(inst, vel * (0.78 + 0.22 * w), bi * bar + k), 0xC, None, dn)
