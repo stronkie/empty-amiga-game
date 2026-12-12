@@ -37,6 +37,9 @@ Assemble with `-I $AMIGA_TK` (or copy `engine/` into the game's `src/`).
 | 10 | Enhanced editions | game code | fast RAM for code/data when there (no speed check: Mark's rule); same engine |
 | - | Blitter drawing | `blit.s` | `bl_init` (bytes per line, planes, lines), then `bl_fill` / `bl_copy` / `bl_clear` / `bl_copyall` / `bl_tile16` / `bl_cookie16` on an interleaved screen; CPU drawing on the same screen does `BWAIT` first. Convert old plane-after-plane data with `tools/interleave_asm.py` (first used in Spook City V3.3) |
 | - | Copper effects | `copper.s` | `cop_gradient` |
+| - | Controls | `input.i` + `input.s` + `input_vars.s` | joystick port 2, 2-button pads (fire 2 on pin 9: POTGO `$ff00`, POTINP bit 14) and keys. `IN_ACTION "JUMP",IN_UP,IN_M_ALL` table, `in_init`, `in_read` every step (`in_dir`, `in_btn`, `in_act`, `in_actnew`), `in_key` from the game's key handler (or `st in_kpoll` when the game polls the keyboard), `in_controls` (a0 = chip buffer `IN_BUFSIZE`, a1 = title) is the ready-made CONTROLS screen; save `in_getcfg`/`in_setcfg` (10 bytes) with the high scores. First used in Christmas Chaos V0.8 |
+
+`test/input_test.s` tests the CONTROLS screen (harness: `fireb N` = 2nd button only, `joy dir N b`).
 
 `test/engine_test.s` uses all of it (32 bobs, double buffer, sprite, gradient, meter):
 ```sh

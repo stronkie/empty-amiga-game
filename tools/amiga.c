@@ -75,7 +75,7 @@ static uint32_t cop1lc = 0;
 
 /* input */
 static uint8_t mousex = 0, mousey = 0;
-static int lmb = 0, rmb = 0, fire2 = 0;
+static int lmb = 0, rmb = 0, fire2 = 0, fireb = 0;
 static uint16_t joy1 = 0;
 static uint8_t cia_icr = 0, cia_sdr = 0, cia_cra = 0;
 static int keyq[256], keyqn = 0, keyqh = 0;
@@ -386,7 +386,7 @@ static uint16_t custom_read(uint32_t off) {
 	case 0x00a: return (mousey << 8) | mousex;
 	case 0x00c: return joy1;
 	case 0x010: return adkcon;
-	case 0x016: return 0xff00 & ~(rmb ? 0x0400 : 0) & ~(fire2 ? 0x4000 : 0);
+	case 0x016: return 0xff00 & ~(rmb ? 0x0400 : 0) & ~(fireb ? 0x4000 : 0);
 	case 0x01c: return intena;
 	case 0x01e: return intreq;
 	default: return 0;
@@ -785,7 +785,7 @@ static void watch_hit(unsigned int a, unsigned int v) {
 		int old = (int16_t)rd16(a);
 		if (old == (int16_t)v) return;
 		uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PPC); const char *n = symname(pc, &off);
-		printf("W f=%lld %s %d->%d at %s+%u\n", frames, watch_nm[i], old, (int16_t)v, n, off);
+		printf("W f=%lld %s %d->%d at %s+%u d1=%x a0=%x\n", frames, watch_nm[i], old, (int16_t)v, n, off, m68k_get_reg(NULL,M68K_REG_D1), m68k_get_reg(NULL,M68K_REG_A0));
 	}
 }
 void watch_byte(unsigned int a, unsigned int v) {
@@ -919,11 +919,13 @@ script:;
 		}
 		else if (!strcmp(cmd, "echo")) { printf("%s", line + 5); fflush(stdout); }
 		else if (!strcmp(cmd, "fire")) { fire2 = 1; runframes(atoi(a)); fire2 = 0; }
+		else if (!strcmp(cmd, "fireb")) { fireb = 1; runframes(atoi(a)); fireb = 0; }   /* 2nd button only (pin 9) */
 		else if (!strcmp(cmd, "joy")) {      /* joy left|right|up|down|none frames [fire] */
 			joy1 = !strcmp(a, "right") ? 0x0003 : !strcmp(a, "left") ? 0x0300 : !strcmp(a, "up") ? 0x0100 :
 			       !strcmp(a, "down") ? 0x0001 : 0;
 			if (c[0] == 'f') fire2 = 1;
-			runframes(atoi(b)); joy1 = 0; fire2 = 0;
+			if (c[0] == 'b') fireb = 1;
+			runframes(atoi(b)); joy1 = 0; fire2 = 0; fireb = 0;
 		}
 		else if (!strcmp(cmd, "hold")) {     /* hold KEY frames */
 			int k = keycode(a); if (keyqh == keyqn) keyqh = keyqn = 0; keyq[keyqn++] = k; runframes(atoi(b)); keyq[keyqn++] = k | 0x80; runframes(6);
