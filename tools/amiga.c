@@ -233,6 +233,10 @@ static int os_call(uint32_t pc) {
 				}
 				res = n; if (lvo == 48) dos_writes++;
 			}
+		} else if (lvo == 66) {                               /* Seek(fh, offset, mode): old position */
+			int i = (d1 - 0x100) / 4; res = (uint32_t)-1;
+			if (i > 0 && i < 16 && fh[i]) { long old = ftell(fh[i]); int w = (int32_t)d3 == -1 ? SEEK_SET : (int32_t)d3 == 1 ? SEEK_END : SEEK_CUR;
+				if (fseek(fh[i], (int32_t)d2, w) == 0) res = old; }
 		} else if (lvo == 198) { delayframes += d1; }
 		else if (lvo == 150) { char nm[128], hp[512]; readstr(d1, nm, 128); hostpath(nm, hp);
 			extern uint32_t harness_loadseg(const char *); res = harness_loadseg(hp);
