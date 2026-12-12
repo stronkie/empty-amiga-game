@@ -9,13 +9,13 @@
 TB_MAXROWS	equ	256
 BOB_MAX		equ	40
 	include	"engine/engine_macros.i"
-NBOBS		equ	32
+NBOBS		equ	20
 BPR		equ	40		; bytes per plane line
 PLANES		equ	5
 ROW		equ	BPR*PLANES
 SCRSIZE		equ	ROW*256
 	ifnd	RUNFRAMES
-RUNFRAMES	equ	400
+RUNFRAMES	equ	3000
 	endc
 
 	section	code,code

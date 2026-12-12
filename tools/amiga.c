@@ -296,9 +296,11 @@ static void resload_call(uint32_t off) {
 	}
 	m68k_set_reg(M68K_REG_D0, res);
 }
-/* frame budget (script: budget LOOPSYM [WAITSYM] / budgetreport): screen lines between two passes of the main loop,
-   and the work (cycles from LOOPSYM to WAITSYM, the frame wait) as a part of a frame */
-static uint32_t budget_addr = 0, budget_wait = 0; static long long budget_last = -1, budget_max = 0, budget_n = 0, budget_over = 0, budget_maxf = 0;
+/* frame budget (script: budget WAITSYM / budgetreport NAME): WAITSYM = the game's wait-for-the-next-frame routine.
+   Passes = screen lines between two calls; work = cycles from its return to the next call (the game's own frame work). */
+static uint32_t budget_addr = 0, budget_ret = 0; static long long budget_last = -1, budget_max = 0, budget_n = 0, budget_over = 0, budget_maxf = 0;
+static uint32_t bsamp[40000]; static int bsn = 0;            /* PC samples (one per screen line) during the work of a pass */
+static char bslow_nm[600][64]; static long long bslow_cnt[600]; static int bslow_n = 0;
 static long long budget_hist[6], budget_ls = -1, work_max = 0, work_sum = 0, work_n = 0, work_over = 0, work_maxf = 0;
 /* a simple profiler: instructions executed per code address */
 static int prof_on = 0;
@@ -306,17 +308,23 @@ static unsigned int prof[0x40000];
 void hook(unsigned int pc) {
 	if (prof_on && pc >= 0xc00000 && pc < 0xc80000) prof[(pc - 0xc00000) >> 1]++;
 	if (pc == poll_addr) poll_frame = frames;
-	if (budget_addr && pc == budget_addr) {
-		long long ln = frames * LINES + vpos;
+	if (budget_addr && pc == budget_addr && !budget_ret) {   /* (a wait loop that jumps back to its own first line is one call) */
+		long long ln = frames * LINES + vpos, now = totalcyc + m68k_cycles_run();
 		if (budget_last >= 0) { long long d = ln - budget_last; budget_n++;
 			if (d > budget_max) { budget_max = d; budget_maxf = frames; }
 			long long fr = (d + LINES / 2) / LINES; if (fr > 5) fr = 5; budget_hist[fr]++;
 			if (d > LINES + 8) budget_over++; }
-		budget_last = ln; budget_ls = totalcyc + m68k_cycles_run(); }
-	if (budget_wait && pc == budget_wait && budget_ls >= 0) {
-		long long w = totalcyc + m68k_cycles_run() - budget_ls; budget_ls = -1; work_n++; work_sum += w;
-		if (w > work_max) { work_max = w; work_maxf = frames; }
-		if (w > CYC_LINE * LINES) work_over++; }
+		if (budget_ls >= 0) { long long w = now - budget_ls; work_n++; work_sum += w;
+			if (w > work_max) { work_max = w; work_maxf = frames; }
+			if (w > CYC_LINE * LINES) work_over++;
+			if (w > CYC_LINE * LINES + CYC_LINE * 8 && w < CYC_LINE * LINES * 4)   /* a hiccup (not a loading pause): where did the time go? */
+				for (int i = 0; i < bsn; i++) { uint32_t off; const char *n = symname(bsamp[i], &off); int k;
+					for (k = 0; k < bslow_n; k++) if (!strcmp(bslow_nm[k], n)) break;
+					if (k == bslow_n && bslow_n < 600) { snprintf(bslow_nm[k], 64, "%s", n); bslow_cnt[k] = 0; bslow_n++; }
+					if (k < 600) bslow_cnt[k]++; } }
+		bsn = 0;
+		budget_last = ln; budget_ls = -1; budget_ret = rd32(m68k_get_reg(NULL, M68K_REG_A7)); }
+	else if (budget_ret && pc == budget_ret) { budget_ls = totalcyc + m68k_cycles_run(); budget_ret = 0; }
 	if (whd) {
 		if (pc >= resbase && pc < resbase + 256) resload_call(pc - resbase);
 		return;
@@ -723,6 +731,7 @@ static void run_frame(void) {
 		int c = m68k_execute(CYC_LINE);
 		totalcyc += c;
 		vpos = (vpos + 1) % LINES;
+		if (budget_ls >= 0 && bsn < 40000) bsamp[bsn++] = m68k_get_reg(NULL, M68K_REG_PC);
 		/* keep in step: leftover cycles go to the next line */
 		linestart = totalcyc;
 	}
@@ -914,14 +923,19 @@ script:;
 			for (int r = 0; r < 25 && r < nn; r++) { int b = 0; for (int k = 1; k < nn; k++) if (cnt[k] > cnt[b]) b = k;
 				printf("%6.2f%%  %s\n", cnt[b] * 100 / tot, names[b]); cnt[b] = -1; }
 		}
-		else if (!strcmp(cmd, "budget")) { budget_addr = sym(a) & 0xffffff; budget_wait = b[0] ? sym(b) & 0xffffff : 0; budget_last = -1; budget_ls = -1;
-			budget_max = budget_n = budget_over = 0; work_max = work_sum = work_n = work_over = 0; memset(budget_hist, 0, sizeof budget_hist);
-			fprintf(stderr, "   frame budget on %s%s%s: %d cycles = one frame (DMA slowdown not counted: a real A500 is slower)\n", a, b[0] ? " / work until " : "", b, CYC_LINE * LINES); }
+		else if (!strcmp(cmd, "budget")) { budget_addr = sym(a) & 0xffffff; budget_ret = 0; budget_last = -1; budget_ls = -1;
+			bsn = 0; bslow_n = 0; budget_max = budget_n = budget_over = 0; work_max = work_sum = work_n = work_over = 0; memset(budget_hist, 0, sizeof budget_hist);
+			fprintf(stderr, "   frame budget on %s: %d cycles = one frame (DMA slowdown not counted: a real A500 is slower)\n", a, CYC_LINE * LINES); }
 		else if (!strcmp(cmd, "budgetreport")) {
 			printf("BUDGET %s passes=%lld longest=%lld lines (%.2f frames, at frame %lld) passes over 1 frame=%lld | frames per pass 1:%lld 2:%lld 3:%lld 4:%lld 5+:%lld",
 				a[0] ? a : "", budget_n, budget_max, budget_max / (double)LINES, budget_maxf, budget_over, budget_hist[1], budget_hist[2], budget_hist[3], budget_hist[4], budget_hist[5]);
 			if (work_n) printf(" | work avg %.0f%% max %.0f%% of a frame (at frame %lld), %lld over", work_sum * 100.0 / work_n / (CYC_LINE * LINES), work_max * 100.0 / (CYC_LINE * LINES), work_maxf, work_over);
-			printf("\n"); }
+			printf("\n");
+			if (bslow_n) { long long tot = 0; for (int k = 0; k < bslow_n; k++) tot += bslow_cnt[k];
+				printf("BUDGET slow frames: where the time went\n");
+				for (int r = 0; r < 12; r++) { int b = -1; for (int k = 0; k < bslow_n; k++) if (bslow_cnt[k] > 0 && (b < 0 || bslow_cnt[k] > bslow_cnt[b])) b = k;
+					if (b < 0) break; printf("  %5.1f%%  %s\n", bslow_cnt[b] * 100.0 / tot, bslow_nm[b]); bslow_cnt[b] = -bslow_cnt[b]; }
+				for (int k = 0; k < bslow_n; k++) if (bslow_cnt[k] < 0) bslow_cnt[k] = -bslow_cnt[k]; } }
 		else if (!strcmp(cmd, "watch")) { if (nwatch < 8) { watch_ad[nwatch] = sym(a) & 0xffffff; snprintf(watch_nm[nwatch], 32, "%s", a); nwatch++; } }
 		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u\n", pc, n, off); }
 		else fprintf(stderr, "unknown command %s\n", cmd);

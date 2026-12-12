@@ -91,6 +91,12 @@ fl_vbl:
 
 ; d0.w = frames since the last call (waits for at least 1, at most FL_MAXSTEP)
 fl_wait:
+	tst.b	fl_flip			; dblbuf: a vertical blank after the flip?
+	beq.s	.w
+.f	move.w	fl_count,d0
+	cmp.w	fl_flipat,d0
+	beq.s	.f
+	sf	fl_flip
 .w	move.w	fl_count,d0
 	sub.w	fl_last,d0
 	beq.s	.w

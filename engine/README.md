@@ -24,7 +24,7 @@ Assemble with `-I $AMIGA_TK` (or copy `engine/` into the game's `src/`).
 | # | Item | File | How a game uses it |
 |---|---|---|---|
 | 1 | Speed meter | `perf.s` | `PERF PERF_LOGIC` / `PERF_DRAW` / `PERF_MUSIC` / `PERF_BLIT` marks, `PERF_IDLE` before the frame wait; `perf_set` (d0 = DEV mode on/off) from the DEV toggle. Coloured bands in the background show each part's time; a band running past the bottom = a missed frame |
-| 1 | Frame budget test | `tools/amiga.c` | script: `budget main_loop fl_wait` ... `budgetreport name` prints lines per pass, frames per pass and the CPU work as % of a frame (blitter/DMA time not counted: leave 30 % room) |
+| 1 | Frame budget test | `tools/amiga.c` | script: `budget fl_wait` ... `budgetreport name` prints lines per pass, frames per pass and the CPU work as % of a frame (blitter/DMA time not counted: leave 30 % room) |
 | 2 | Steady 50 Hz loop | `framelock.s` | `fl_install` (or `fl_install_os` for games that keep AmigaOS running, or call `fl_tick` from an own VBL handler), main loop: `fl_wait` -> run the logic d0 times -> draw once. Put `smk_frame` in the VBL hook so music never slows down |
 | 3 | WHDLoad preload | `tools/make_whdload.py` | already writes `PRELOAD` in the icon tooltypes: check own-made WHDLoad icons |
 | 4 | Double buffering | `dblbuf.s` | `db_init` (2 screens + the copper's BPLxPT moves), draw on `db_draw`, `db_flip`, then `fl_wait` |
@@ -39,12 +39,14 @@ Assemble with `-I $AMIGA_TK` (or copy `engine/` into the game's `src/`).
 `test/engine_test.s` uses all of it (32 bobs, double buffer, sprite, gradient, meter):
 ```sh
 bin/vasmm68k_mot -quiet -m68000 -Fhunkexe -kick1hunks -I. -o build/EngineTest engine/test/engine_test.s
-printf 'budget main_loop fl_wait\nrun 120\nshot build/engine.ppm\nrun 250\nbudgetreport engine_test\n' > build/et.script
+printf 'budget fl_wait\nrun 120\nshot build/engine.ppm\nrun 250\nbudgetreport engine_test\n' > build/et.script
 build/amiga build/EngineTest . build/et.script
 ```
 Result 12-12-2026: 1 frame per pass, CPU work 39 % of a frame, no errors.
 
 Notes
+- **Blitter DMA**: `bob_init` switches it on; a game that blits on its own must set DMACON bit 6 (BLTEN, `$8240`) - Robot V0.8 had it off, and a BWAIT then waits forever.
+- `db_flip` + `fl_wait`: fl_wait also waits for a vertical blank after the flip, so a long frame never draws on the screen that is still showing (seen in the emulator test before the fix: objects drawn twice).
 - `fl_install` reads the VBR only on a 68010+ (exec AttnFlags) through `Supervisor()`: the 68000 never runs that instruction; Enhanced editions on the ACA500 get the right vector table.
 - `bob_draw` skips bobs that are not completely on screen; blit height (lines x planes) must stay under 1024.
 - The harness now has a full area-mode blitter (A/B/C/D, shifts, masks, any minterm, descending), real level 3 interrupts for games with their own `$6c` vector, and allows writes to the interrupt vectors `$64-$7c`.

@@ -18,8 +18,10 @@
 ;    bsr	fl_wait		; after the vertical blank the old screen is free
 ;
 ;  db_flip writes the copper list straight away: the copper reads it at the
-;  top of the next frame, before the first visible line, so the change is
-;  always clean. Never draw on db_show.
+;  top of the next frame, before the first visible line. fl_wait then waits
+;  until a vertical blank has really passed AFTER the flip (even when the
+;  frame ran long), so you never draw on the screen that is still showing.
+;  Never draw on db_show.
 ;=============================================================================
 db_init:
 	move.l	a0,db_show
@@ -36,6 +38,8 @@ db_flip:
 	move.l	db_show,db_draw
 	move.l	d0,db_show
 	bsr.s	db_poke
+	move.w	fl_count,fl_flipat	; fl_wait: wait for a VBL after this
+	st	fl_flip
 	move.l	(sp)+,d0
 	rts
 

@@ -32,6 +32,7 @@
 ; a0 = background, a1 = buffer A, d0.w = bytes per plane line, d1.w = planes
 bob_init:
 	movem.l	d0-d1,-(sp)
+	move.w	#$8240,$dff096		; blitter DMA on (some games leave it off!)
 	move.l	a0,bob_bg
 	move.l	a1,bob_bufa
 	move.w	d0,bob_bpr
