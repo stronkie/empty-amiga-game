@@ -43,6 +43,8 @@ fl_install:
 	clr.w	fl_count
 	clr.w	fl_last
 	moveq	#0,d0
+	tst.b	fl_novbr		; no exec (WHDLoad without Kickstart):
+	bne.s	.v0			; the vectors are at 0
 	move.l	4.w,a6
 	btst	#0,$129(a6)		; AttnFlags: AFB_68010
 	beq.s	.v0
