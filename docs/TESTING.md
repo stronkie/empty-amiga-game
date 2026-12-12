@@ -91,3 +91,11 @@ count late frames with the CIA-A TOD (vertical blanks) and the lines a frame use
 the harness but 142 % in vAmigaWeb until the HUD redraw was fixed. Headless vAmigaWeb also runs
 slower than real time, so don't judge speed from wall-clock time. AROS needs more memory than
 Kickstart 3.1: a 1 MB-chip-only config does not get past the startup-sequence there; use the default.
+
+### Auto-player for pinball (from Stronkie's Pinball V0.7, 2026-12-12)
+`bot FRAMES [TABLE]` in a harness script plays a pinball game by itself: it reads `BallX`, `BallY`,
+`BallVY`, `BallState`, `NumBalls` and `Slot1` (second ball) and holds Left / Right Shift when a ball comes
+near a flipper (upper flippers of Stronkie's Pinball tables 1, 3 and 4 too), and pulls the plunger
+(Cursor Down) for 50-63 frames when `BallState` is 1. It stops at game over. Use it for soak tests:
+long games without crashes, balls that get stuck (a ball that stays in one place), scores that run
+away (a feed loop in the table). Peek counters between `bot` calls to see which features got hit.

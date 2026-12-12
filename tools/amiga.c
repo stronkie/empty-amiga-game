@@ -924,6 +924,36 @@ script:;
 		else if (!strcmp(cmd, "hold")) {     /* hold KEY frames */
 			int k = keycode(a); if (keyqh == keyqn) keyqh = keyqn = 0; keyq[keyqn++] = k; runframes(atoi(b)); keyq[keyqn++] = k | 0x80; runframes(6);
 		}
+		else if (!strcmp(cmd, "bot")) {     /* bot frames [table]: plays pinball - flips when a ball comes near a flipper */
+			int n = atoi(a), tb = b[0] ? atoi(b) : 1;
+			uint32_t aX = sym("BallX"), aY = sym("BallY"), aVY = sym("BallVY"), aS = sym("BallState"), aN = sym("NumBalls"), aS1 = sym("Slot1");
+			static int L = 0, R = 0, plg = 0, hold = 0;
+			for (int i = 0; i < n && !done; i++) {
+				int st = (int16_t)rd16(aS);
+				int wantL = 0, wantR = 0, wantP = 0;
+				int nb = (int16_t)rd16(aN);
+				for (int k = 0; k < (nb == 2 ? 2 : 1); k++) {
+					int x = (int)rd32(k ? aS1 : aX) >> 12, y = (int)rd32((k ? aS1 : aX) + 4) >> 12;
+					int vy = (int16_t)rd16(k ? aS1 + 10 : aVY);
+					if (y < 0) continue;
+					if (y > 384 && y < 418 && vy > -500) { if (x < 160) wantL = 1; else wantR = 1; }
+					if ((tb == 1 || tb == 3) && x > 248 && x < 292 && y > 244 && y < 274 && vy > -300) wantR = 1;
+					if (tb == 4 && x > 12 && x < 52 && y > 230 && y < 262 && vy > -300) wantL = 1;
+				}
+				if (hold > 0) { hold--; wantL = L; wantR = R; }
+				else if (wantL || wantR) hold = 10;
+				if (st == 1) { if (plg >= 0 && plg < 50 + (int)(frames % 14)) { wantP = 1; plg++; } else if (plg >= 0) plg = -40; else plg++; } else plg = 0;
+				if (wantL != L) { if (keyqh == keyqn) keyqh = keyqn = 0; keyq[keyqn++] = 0x60 | (wantL ? 0 : 0x80); L = wantL; }
+				if (wantR != R) { if (keyqh == keyqn) keyqh = keyqn = 0; keyq[keyqn++] = 0x61 | (wantR ? 0 : 0x80); R = wantR; }
+				static int P = 0;
+				if (wantP != P) { if (keyqh == keyqn) keyqh = keyqn = 0; keyq[keyqn++] = 0x4d | (wantP ? 0 : 0x80); P = wantP; }
+				run_frame();
+				if (st == 5 || st == 6 || st == 0) break;   /* game over, name entry, title */
+			}
+			if (keyqh == keyqn) keyqh = keyqn = 0;
+			if (L) keyq[keyqn++] = 0xe0; if (R) keyq[keyqn++] = 0xe1;
+			L = R = 0; hold = 0;
+		}
 		else if (!strcmp(cmd, "dumpw")) {   /* dumpw SYMBOL count: signed words */
 			uint32_t ad = sym(a); int n = atoi(b);
 			for (int i = 0; i < n; i++) printf("%d%c", (int16_t)rd16(ad + i * 2), (i % 16 == 15) ? '\n' : ' ');
