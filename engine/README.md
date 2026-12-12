@@ -12,6 +12,7 @@ BOB_MAX    equ 48           ; optional: most bobs per frame (default 64)
 	include	"engine/dblbuf.s"      ; 4   double buffering
 	include	"engine/tables.s"      ; 7   tb_rows, tb_sin/tb_cos, tb_div (needs tables_gen.i)
 	include	"engine/bobs.s"        ; 6   interleaved cookie-cut bobs + dirty rectangles
+	include	"engine/blit.s"        ;     blitter boxes, clears, copies, 16x16 tiles/overlays (interleaved)
 	include	"engine/sprites.s"     ; 9   hardware sprite positions + pointers
 	include	"engine/copper.s"      ;     copper gradients (free CPU time)
 	include	"engine/perf.s"        ; 1   DEV mode speed meter (perf_set)
@@ -34,6 +35,7 @@ Assemble with `-I $AMIGA_TK` (or copy `engine/` into the game's `src/`).
 | 8 | Loading during the tally screen | game code | start the next level's load/unpack while the "level complete" screen shows (music keeps playing in the VBL hook) |
 | 9 | Hardware sprites | `sprites.s` | `spr_pos` (x, y, height) + `spr_setptrs` |
 | 10 | Enhanced editions | game code | fast RAM for code/data when there (no speed check: Mark's rule); same engine |
+| - | Blitter drawing | `blit.s` | `bl_init` (bytes per line, planes, lines), then `bl_fill` / `bl_copy` / `bl_clear` / `bl_copyall` / `bl_tile16` / `bl_cookie16` on an interleaved screen; CPU drawing on the same screen does `BWAIT` first. Convert old plane-after-plane data with `tools/interleave_asm.py` (first used in Spook City V3.3) |
 | - | Copper effects | `copper.s` | `cop_gradient` |
 
 `test/engine_test.s` uses all of it (32 bobs, double buffer, sprite, gradient, meter):

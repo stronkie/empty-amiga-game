@@ -33,3 +33,8 @@ bob_rest_a	ds.b	BOB_MAX*8	; restore entries: offset.l, size.w, mod.w
 bob_rest_b	ds.b	BOB_MAX*8
 tb_rows		ds.l	TB_MAXROWS	; screen offset of every line (tb_init)
 	even
+bl_bpr		ds.w	1		; blit.s: bytes per plane line
+bl_planes	ds.w	1
+bl_lines	ds.w	1
+bl_row		ds.w	1		; bytes per interleaved screen line
+	even
