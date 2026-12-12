@@ -39,6 +39,7 @@ Then read, in this order:
 | `templates/whdload/` | three working WHDLoad slaves (no Kickstart image needed) |
 | `templates/installer/` | two hard disk installers that go on the game disk |
 | `printkit/` | manual (A5 booklet), 3D fold-up box (A3) and disk labels (A4) PDF makers |
+| `engine/` | **shared speed code** (12-12-2026): steady 50 Hz loop, double buffering, blitter bobs with dirty rectangles, lookup tables, sprites, copper gradients, DEV speed meter - see engine/README.md |
 | `music/` | **Stronkie Music Kit**: the music for every game - 68000 ProTracker player (BPM, E-commands, fades), 27 home-made instruments, composer, A500 renderer, mixer + checks, MP3 previews - see music/README.md |
 | `intro/` | the Stronkie Soft boot intro (SSIntro): animated logo + music, runs before every game - see intro/README.md |
 | `art/stronkiesoft_logo.png` | the Stronkie Soft logo (loading screen + title) |

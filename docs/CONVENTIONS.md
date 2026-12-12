@@ -25,6 +25,7 @@
   balanced, so effects and voices stay on top) and checked (`mix.automix` / `smk_check.py`: no CHECK lines). Send Mark
   the MP3 previews with the build. Music on/off key (M). Melodies: public domain or our own, never a film / game / pop theme.
 - A ReadMe on the disk with controls, requirements and the changelog.
+- **Speed (Mark's rule since 12-12-2026): use `engine/`**: a steady 50 Hz loop (`framelock.s`, music in the VBL hook), double buffering for anything that moves, blitter bobs / hardware sprites instead of CPU drawing, lookup tables instead of MULS/DIVS in loops, the DEV speed meter (`perf_set` from the DEV toggle), and a `budget` test in the harness before a release. Enhanced editions get the same changes as the normal game.
 - Floppy builds are **packed** (`tools/pack`) so they load fast.
 
 ## Versions

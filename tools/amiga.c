@@ -183,6 +183,7 @@ static int os_call(uint32_t pc) {
 		case 210: res = 0; break;                            /* FreeMem */
 		case 498: { char nm[64]; readstr(a1, nm, 64); res = !strcmp(nm, "ciaa.resource") ? CIAARES : 0; break; } /* OpenResource */
 		case 444: res = 0; break;                            /* OpenDevice ok */
+		case 30: res = 0; break;   /* Supervisor(): only called for movec vbr on a 68010+; a 68000 has VBR 0 */
 		case 168: if (m68k_get_reg(NULL, M68K_REG_D0) == 5) { vb_code = rd32(a1 + 18); vb_data = rd32(a1 + 14); } res = 0; break;  /* AddIntServer (VERTB) */
 		case 174: vb_code = 0; res = 0; break;               /* RemIntServer */
 		case 456: res = 0; break;                            /* DoIO */
@@ -295,12 +296,27 @@ static void resload_call(uint32_t off) {
 	}
 	m68k_set_reg(M68K_REG_D0, res);
 }
+/* frame budget (script: budget LOOPSYM [WAITSYM] / budgetreport): screen lines between two passes of the main loop,
+   and the work (cycles from LOOPSYM to WAITSYM, the frame wait) as a part of a frame */
+static uint32_t budget_addr = 0, budget_wait = 0; static long long budget_last = -1, budget_max = 0, budget_n = 0, budget_over = 0, budget_maxf = 0;
+static long long budget_hist[6], budget_ls = -1, work_max = 0, work_sum = 0, work_n = 0, work_over = 0, work_maxf = 0;
 /* a simple profiler: instructions executed per code address */
 static int prof_on = 0;
 static unsigned int prof[0x40000];
 void hook(unsigned int pc) {
 	if (prof_on && pc >= 0xc00000 && pc < 0xc80000) prof[(pc - 0xc00000) >> 1]++;
 	if (pc == poll_addr) poll_frame = frames;
+	if (budget_addr && pc == budget_addr) {
+		long long ln = frames * LINES + vpos;
+		if (budget_last >= 0) { long long d = ln - budget_last; budget_n++;
+			if (d > budget_max) { budget_max = d; budget_maxf = frames; }
+			long long fr = (d + LINES / 2) / LINES; if (fr > 5) fr = 5; budget_hist[fr]++;
+			if (d > LINES + 8) budget_over++; }
+		budget_last = ln; budget_ls = totalcyc + m68k_cycles_run(); }
+	if (budget_wait && pc == budget_wait && budget_ls >= 0) {
+		long long w = totalcyc + m68k_cycles_run() - budget_ls; budget_ls = -1; work_n++; work_sum += w;
+		if (w > work_max) { work_max = w; work_maxf = frames; }
+		if (w > CYC_LINE * LINES) work_over++; }
 	if (whd) {
 		if (pc >= resbase && pc < resbase + 256) resload_call(pc - resbase);
 		return;
@@ -374,18 +390,39 @@ static void custom_write(uint32_t off, uint16_t v) {
 	case 0x09e: if (v & 0x8000) adkcon |= v & 0x7fff; else adkcon &= ~v; break;
 	case 0x080: cop1lc = (cop1lc & 0xffff) | (v << 16); break;
 	case 0x082: cop1lc = (cop1lc & 0xffff0000) | v; chipptr_check(0x80, cop1lc); break;
-	case 0x058: {   /* blitter: D-only fill (minterm 00 / ff) and A->D copy (09f0) */
+	case 0x058: {   /* blitter: full area mode (A/B/C/D, shifts, masks, minterm, ascending + descending); no line or fill mode */
 		int h = v >> 6, w = v & 63; if (!h) h = 1024; if (!w) w = 64;
 		uint16_t c0 = cregs[0x40 >> 1], c1 = cregs[0x42 >> 1];
-		uint32_t dp = ((cregs[0x54 >> 1] << 16) | cregs[0x56 >> 1]) & 0xfffffe, ap = ((cregs[0x50 >> 1] << 16) | cregs[0x52 >> 1]) & 0xfffffe;
-		int dmod = (int16_t)cregs[0x66 >> 1], amod = (int16_t)cregs[0x64 >> 1];
-		if (c1 != 0) { err("blitter BLTCON1 %04x not emulated%s", c1, 0); break; }
-		if ((c0 & 0x0f00) == 0x0100 && ((c0 & 0xff) == 0 || (c0 & 0xff) == 0xff)) {
-			uint16_t fv = (c0 & 0xff) ? 0xffff : 0;
-			for (int y = 0; y < h; y++) { for (int x = 0; x < w; x++) { if (dp >= CHIPSIZE) { err("blit outside chip %06x%s", dp, 0); return; } wr16(dp, fv); dp += 2; } dp += dmod; }
-		} else if (c0 == 0x09f0) {
-			for (int y = 0; y < h; y++) { for (int x = 0; x < w; x++) { if (dp >= CHIPSIZE || ap >= CHIPSIZE) { err("blit outside chip %06x%s", dp, 0); return; } wr16(dp, rd16(ap)); dp += 2; ap += 2; } dp += dmod; ap += amod; }
-		} else err("blitter mode BLTCON0=%04x not emulated%s", c0, 0);
+		if (c1 & 0x19) { err("blitter line/fill mode BLTCON1 %04x not emulated%s", c1, 0); break; }
+		int desc = (c1 & 2) != 0, ash = c0 >> 12, bsh = c1 >> 12, mt = c0 & 0xff;
+		int useA = c0 & 0x800, useB = c0 & 0x400, useC = c0 & 0x200, useD = c0 & 0x100;
+		uint32_t pt[4]; int md[4];
+		for (int i = 0; i < 4; i++) { int r = 0x50 - 4 * i; /* A 50, B 4c, C 48, D 54 */
+			if (i == 3) r = 0x54; else r = (i == 0) ? 0x50 : (i == 1) ? 0x4c : 0x48;
+			pt[i] = ((cregs[r >> 1] << 16) | cregs[(r + 2) >> 1]) & 0xfffffe; }
+		md[0] = (int16_t)cregs[0x64 >> 1]; md[1] = (int16_t)cregs[0x62 >> 1]; md[2] = (int16_t)cregs[0x60 >> 1]; md[3] = (int16_t)cregs[0x66 >> 1];
+		uint16_t fwm = cregs[0x44 >> 1], lwm = cregs[0x46 >> 1];
+		uint16_t adat = cregs[0x74 >> 1], bdat = cregs[0x72 >> 1], cdat = cregs[0x70 >> 1];
+		int step = desc ? -2 : 2;
+		for (int y = 0; y < h; y++) {
+			uint16_t aold = 0, bold = 0;
+			for (int x = 0; x < w; x++) {
+				uint16_t an = adat, bn = bdat, cn = cdat;
+				if (useA) { if (pt[0] >= CHIPSIZE) { err("blit A outside chip %06x%s", pt[0], 0); return; } an = rd16(pt[0]); pt[0] += step; }
+				if (useB) { if (pt[1] >= CHIPSIZE) { err("blit B outside chip %06x%s", pt[1], 0); return; } bn = rd16(pt[1]); pt[1] += step; }
+				if (useC) { if (pt[2] >= CHIPSIZE) { err("blit C outside chip %06x%s", pt[2], 0); return; } cn = rd16(pt[2]); pt[2] += step; }
+				uint16_t am = an; if (x == 0) am &= fwm; if (x == w - 1) am &= lwm;
+				uint32_t a32, b32;
+				if (!desc) { a32 = ((uint32_t)aold << 16 | am) >> ash; b32 = ((uint32_t)bold << 16 | bn) >> bsh; }
+				else { a32 = ((uint32_t)am << 16 | aold) << ash >> 16; b32 = ((uint32_t)bn << 16 | bold) << bsh >> 16; }
+				uint16_t A = (uint16_t)a32, B = (uint16_t)b32, C = cn, D = 0;
+				for (int k = 0; k < 8; k++) if (mt & (1 << k)) {
+					uint16_t t = ((k & 4) ? A : ~A) & ((k & 2) ? B : ~B) & ((k & 1) ? C : ~C); D |= t; }
+				aold = am; bold = bn;
+				if (useD) { if (pt[3] >= CHIPSIZE) { err("blit D outside chip %06x%s", pt[3], 0); return; } wr16(pt[3], D); pt[3] += step; }
+			}
+			for (int i = 0; i < 4; i++) pt[i] += desc ? -md[i] : md[i];
+		}
 		blits++;
 		break; }
 	}
@@ -419,7 +456,7 @@ static int inrange_ok(uint32_t a) {
 	return memptr(a) != NULL;
 }
 static void check_vec_write(uint32_t a) {
-	if (a < 0x400 && !(whd && a >= 4 && a < 8)) err("write to vector table at %06x%s", a, 0);
+	if (a < 0x400 && !(whd && a >= 4 && a < 8) && !(a >= 0x64 && a < 0x80)) err("write to vector table at %06x%s", a, 0);
 }
 unsigned int m68k_read_memory_8(unsigned int a) {
 	a &= 0xffffff;
@@ -663,8 +700,24 @@ static int target_mx = -1, target_my = -1;
 static uint32_t sym_mx = 0, sym_my = 0, sym_fc = 0;
 static long long max_line_cycles = 0;
 
+/* a game with its own level 3 vector ($6c) and VERTB enabled: a real 68000 interrupt (exception frame, RTE returns) */
+static void hw_level3(void) {
+	if (vb_code || whd) return;
+	uint32_t vec = rd32(0x6c);
+	if ((intena & 0x4020) != 0x4020 || vec < 0x400 || vec >= 0xf00000) return;
+	uint16_t sr = m68k_get_reg(NULL, M68K_REG_SR);
+	if (((sr >> 8) & 7) >= 3) return;
+	intreq |= 0x0020;
+	uint32_t sp = m68k_get_reg(NULL, M68K_REG_A7);
+	sp -= 4; wr32(sp, m68k_get_reg(NULL, M68K_REG_PC));
+	sp -= 2; wr16(sp, sr);
+	m68k_set_reg(M68K_REG_A7, sp);
+	m68k_set_reg(M68K_REG_SR, (sr & 0xf8ff) | 0x2300);
+	m68k_set_reg(M68K_REG_PC, vec);
+}
 static void run_frame(void) {
 	vb_interrupt();
+	hw_level3();
 	for (int l = 0; l < LINES && !done; l++) {
 		linestart = totalcyc;
 		int c = m68k_execute(CYC_LINE);
@@ -861,6 +914,14 @@ script:;
 			for (int r = 0; r < 25 && r < nn; r++) { int b = 0; for (int k = 1; k < nn; k++) if (cnt[k] > cnt[b]) b = k;
 				printf("%6.2f%%  %s\n", cnt[b] * 100 / tot, names[b]); cnt[b] = -1; }
 		}
+		else if (!strcmp(cmd, "budget")) { budget_addr = sym(a) & 0xffffff; budget_wait = b[0] ? sym(b) & 0xffffff : 0; budget_last = -1; budget_ls = -1;
+			budget_max = budget_n = budget_over = 0; work_max = work_sum = work_n = work_over = 0; memset(budget_hist, 0, sizeof budget_hist);
+			fprintf(stderr, "   frame budget on %s%s%s: %d cycles = one frame (DMA slowdown not counted: a real A500 is slower)\n", a, b[0] ? " / work until " : "", b, CYC_LINE * LINES); }
+		else if (!strcmp(cmd, "budgetreport")) {
+			printf("BUDGET %s passes=%lld longest=%lld lines (%.2f frames, at frame %lld) passes over 1 frame=%lld | frames per pass 1:%lld 2:%lld 3:%lld 4:%lld 5+:%lld",
+				a[0] ? a : "", budget_n, budget_max, budget_max / (double)LINES, budget_maxf, budget_over, budget_hist[1], budget_hist[2], budget_hist[3], budget_hist[4], budget_hist[5]);
+			if (work_n) printf(" | work avg %.0f%% max %.0f%% of a frame (at frame %lld), %lld over", work_sum * 100.0 / work_n / (CYC_LINE * LINES), work_max * 100.0 / (CYC_LINE * LINES), work_maxf, work_over);
+			printf("\n"); }
 		else if (!strcmp(cmd, "watch")) { if (nwatch < 8) { watch_ad[nwatch] = sym(a) & 0xffffff; snprintf(watch_nm[nwatch], 32, "%s", a); nwatch++; } }
 		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u\n", pc, n, off); }
 		else fprintf(stderr, "unknown command %s\n", cmd);

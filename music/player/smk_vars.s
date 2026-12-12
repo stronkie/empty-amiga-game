@@ -19,6 +19,7 @@ mt_acc		ds.w	1
 mt_m8		ds.w	1
 mt_fstep	ds.w	1
 mt_ftarget	ds.w	1
+mt_pend		ds.w	1
 mt_samples	ds.b	31*16
 mt_chan		ds.b	4*CH_SIZE
 mt_on		ds.b	1

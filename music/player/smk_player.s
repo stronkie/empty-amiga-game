@@ -48,6 +48,7 @@ CH_SIZE		equ	40
 
 ; a0 = module, a1 = sample bank (0 = the samples follow the patterns)
 mt_init:
+	clr.w	mt_pend
 	movem.l	d0-d7/a0-a6,-(sp)
 	move.l	a0,mt_song
 	moveq	#0,d0
@@ -118,6 +119,7 @@ mt_init:
 
 ; stop the music (the sound effect channel is left alone)
 mt_end:	movem.l	d0/a5,-(sp)
+	clr.w	mt_pend
 	lea	CUSTOM,a5
 	moveq	#0,d0
 	move.w	mt_mask,d0
@@ -195,7 +197,8 @@ smk_frame:
 .fs	move.w	d0,mt_m8
 	lsr.w	#8,d0
 	move.w	d0,mt_master
-.nof	tst.b	mt_on
+.nof	bsr	smk_loops		; loop pointers of last frame's notes
+	tst.b	mt_on
 	beq.s	.x
 	bsr	smk_readtod
 	move.l	mt_tod,d1
@@ -229,9 +232,32 @@ smk_frame:
 .x	movem.l	(sp)+,d0-d7/a0-a6
 	rts
 
+; set the loop part of the notes started last time (mt_pend = channels)
+smk_loops:
+	move.w	mt_pend,d7
+	beq.s	.x
+	clr.w	mt_pend
+	lea	mt_chan,a1
+	lea	$a0(a5),a3
+	moveq	#0,d6
+.lp	btst	d6,d7
+	beq.s	.l1
+	move.l	CH_LPTR(a1),(a3)
+	move.w	CH_LLEN(a1),4(a3)
+.l1	lea	CH_SIZE(a1),a1
+	lea	$10(a3),a3
+	addq.w	#1,d6
+	cmp.w	#4,d6
+	bne.s	.lp
+.x	rts
+
 ;---------------------------------------------------------------- one tick
 mt_music:
-	addq.w	#1,mt_count
+	tst.w	mt_pend			; notes started in this same frame?
+	beq.s	.np0
+	bsr	mt_wait			; (only when the player catches up)
+	bsr	smk_loops
+.np0	addq.w	#1,mt_count
 	move.w	mt_count,d0
 	cmp.w	mt_speed,d0
 	blo	mt_effects
@@ -454,19 +480,9 @@ mt_music:
 	move.w	d7,d0
 	or.w	#$8000,d0
 	move.w	d0,DMACON(a5)
-	bsr	mt_wait
-	lea	mt_chan,a1
-	lea	$a0(a5),a3
-	moveq	#0,d6
-.lp	btst	d6,d7
-	beq.s	.l1
-	move.l	CH_LPTR(a1),(a3)
-	move.w	CH_LLEN(a1),4(a3)
-.l1	lea	CH_SIZE(a1),a1
-	lea	$10(a3),a3
-	addq.w	#1,d6
-	cmp.w	#4,d6
-	bne.s	.lp
+	; the loop pointers go in at the next frame (smk_loops): Paula has
+	; long taken the new start by then - saves a 5-line wait every row
+	or.w	d7,mt_pend
 .nodma	tst.w	mt_break
 	beq.s	.nb
 	move.w	mt_brow,mt_row
