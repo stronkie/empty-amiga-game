@@ -144,12 +144,17 @@ class Song:
     (the game's sample bank, shared by all songs). loop=False plays once (a jingle).
     filter=True turns the Amiga low-pass filter on (soft, warm), False = off (bright)."""
 
-    def __init__(self, name, bank, bpm=125, speed=6, bar=16, loop=True, filter=True, rows_per_beat=4):
+    def __init__(self, name, bank, bpm=125, speed=6, bar=16, loop=True, filter=True, rows_per_beat=4, channels=4):
         self.name, self.bank = name, list(bank)
         self.inst = {n: I.get(n) for n in self.bank}
         self.sn = {n: i + 1 for i, n in enumerate(self.bank)}
         self.bpm, self.speed, self.bar, self.loop, self.filter = bpm, speed, bar, loop, filter
         self.rpb = rows_per_beat
+        # channels=2: for games whose effects need channels 2 + 3 all the time: the lead on
+        # channel 0 (left) and bass + drums on channel 1 (right), the classic "boom-chick":
+        # the bass is the kick, snares and crashes win over the bass, hats fill the gaps.
+        # channels=3: lead, voice and bass + drums on channel 2; channel 3 stays free for effects
+        self.channels = channels
         self.gain = [1.0, 1.0, 1.0, 1.0]      # set by the mixer (balance)
         self.parts = []
         self.loop_part = 0
@@ -179,6 +184,10 @@ class Song:
             self._voice(p, R, nb)
             self._bass(p, R, nb)
             self._drums(p, R, nb, pi)
+            if self.channels == 2:
+                R = [self._merge2(row) for row in R]
+            elif self.channels == 3:
+                R = [self._merge3(row) for row in R]
             # every part starts on a new pattern (so the loop can jump to it)
             pad = (-total) % per_pat
             self.part_rows.append((len(rows), total, pad))
@@ -188,6 +197,25 @@ class Song:
                 rows += [None] * (pad - 1)
         self.rows = rows
         return self
+
+    def _merge2(self, row):
+        lead, voice, drum, bass = row
+        loud = drum is not None and drum.get('i') in ('snare', 'clap', 'crash', 'orch', 'brush', 'timpani')
+        if loud:
+            combo = drum
+        elif bass is not None and bass.get('i'):
+            combo = bass
+        elif drum is not None and drum.get('i'):
+            combo = drum
+        else:
+            combo = bass
+        return [lead, combo, None, None]
+
+    def _merge3(self, row):
+        # channels=3: for games whose effects need channel 3 all the time: lead (0), the
+        # harmony / arpeggio voice (1) and bass + drums merged on channel 2 (the boom-chick of _merge2)
+        lead, voice, drum, bass = row
+        return [lead, voice, self._merge2(row)[1], None]
 
     def _vol(self, inst, frac, r=0):
         """volume for an instrument: its loudness-matched default x the musician's touch x the part's level"""

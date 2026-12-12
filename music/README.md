@@ -78,6 +78,8 @@ sys.path.insert(0, os.path.join(os.environ['AMIGA_TK'], 'music'))
 from smk import Song, P, M, mix
 BANK = ['flute', 'strings', 'choir', 'horn', 'harp', 'bass', 'kick', 'snare', 'hat', 'ohat', 'crash', 'tom']
 s = Song('Title', BANK, bpm=128)            # bar=16 (4/4) or bar=12 (3/4)
+#   channels=4 (default), 3 (lead, voice, bass+drums: channel 3 free for effects, mask $7)
+#   or 2 (lead + bass/drums: channels 2 + 3 free, mask $3)
 s.add(P(4, chords=['C', 'Am', 'F', 'G'], voice='harpbells', vinst='harp', drums='tick', bass='root',
         level=0.45, grow=0.7))                                       # intro, plays once
 s.add(P(8, melody=M('E4:4 G4:4 C5:8 ...'), lead='flute', chords=[...], voice='echo',
