@@ -88,12 +88,19 @@ fl_vbl:
 .nh	movem.l	(sp)+,d0-d7/a0-a6
 	move.w	#$0020,$dff09c
 	move.w	#$0020,$dff09c		; twice: fast CPUs clear it too early
-	btst	#4,$dff01f		; COPER/BLIT still pending? the old handler
-	bne.s	.other
-	btst	#6,$dff01f
-	bne.s	.other
+.other	move.l	d0,-(sp)		; COPER/BLIT pending AND enabled? (BLIT is
+	move.w	$dff01e,d0		; flagged after every blit, enabled or not)
+	and.w	$dff01c,d0
+	and.w	#$0050,d0
+	beq.s	.done
+	tst.l	fl_oldvec		; no old handler (WHDLoad, own vector table):
+	bne.s	.chain			; just acknowledge it
+	move.w	d0,$dff09c
+	move.w	d0,$dff09c
+.done	move.l	(sp)+,d0
 	rte
-.other	move.l	fl_oldvec,-(sp)	; not ours: the old level 3 handler
+.chain	move.l	(sp)+,d0
+	move.l	fl_oldvec,-(sp)	; not ours: the old level 3 handler
 	rts
 
 ; d0.w = frames since the last call (waits for at least 1, at most FL_MAXSTEP)

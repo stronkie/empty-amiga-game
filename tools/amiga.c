@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include "m68k.h"
 
-#define CHIPSIZE 0x80000
+#define CHIPSIZE 0x100000   /* 1 MB chip: Mark's A500 standard (8372A Agnus) */
 #define SLOWBASE 0xC00000
 #define SLOWSIZE 0x100000
 
@@ -117,16 +117,16 @@ static const char *symname(uint32_t a, uint32_t *off) {
 }
 
 /* ---------- fake OS ---------- */
-#define EXECBASE 0x7F000
-#define GFXBASE  0x7F400
-#define DOSBASE  0x7F800
-#define INTBASE  0x7FA00
-#define PROCADDR 0x7FC00
-#define EXITADDR 0x7FE00
-#define SERVRET 0x7FE10   /* a vertical blank server returns here */
+#define EXECBASE 0xFF000
+#define GFXBASE  0xFF400
+#define DOSBASE  0xFF800
+#define INTBASE  0xFFA00
+#define PROCADDR 0xFFC00
+#define EXITADDR 0xFFE00
+#define SERVRET 0xFFE10   /* a vertical blank server returns here */
 static uint32_t vb_code = 0, vb_data = 0; static int vb_in = 0; static uint32_t vb_regs[18];
-#define GFXCOPINIT 0x7FE10
-#define CIAARES  0x7FD80   /* ciaa.resource: AbleICR -18, SetICR -24 (Kickstart-friendly keyboard reading) */
+#define GFXCOPINIT 0xFFE20
+#define CIAARES  0xFFD80   /* ciaa.resource: AbleICR -18, SetICR -24 (Kickstart-friendly keyboard reading) */
 static uint8_t ciares_acc = 0, ciares_mask = 0x0f;
 
 static int osused = 0;
@@ -336,7 +336,7 @@ void hook(unsigned int pc) {
 		vb_in = 0;
 		return;
 	}
-	if (pc >= 0x7E000 && pc < 0x80000) {
+	if (pc >= 0xFE000 && pc < 0x100000) {
 		if (!osused) osused = 1;
 		os_call(pc);
 	}
