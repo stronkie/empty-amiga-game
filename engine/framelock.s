@@ -22,6 +22,9 @@
 ;    ...
 ;    bsr	fl_remove	; before giving the system back
 ;
+;  Saving to disk with the OS in between: bsr fl_remove before giving the
+;  system back, bsr fl_install (a0 = hook) after taking it again. (fl_wait
+;  also switches VERTB on again if a re-takeover cleared INTENA.)
 ;  The hook runs inside the interrupt (all registers saved): put smk_frame
 ;  there so the music keeps time even while the game is busy or loading.
 ;  The hook must be short (no blitter waits, no disk).
@@ -110,7 +113,10 @@ fl_wait:
 	move.l	(sp)+,d1
 	moveq	#1,d0
 	rts
-.on	tst.b	fl_flip			; dblbuf: a vertical blank after the flip?
+.on	btst	#5,$dff01d		; INTENAR: VERTB switched off by the game
+	bne.s	.ok2			; (re-takeover after a save)? on again
+	move.w	#$c020,$dff09a
+.ok2	tst.b	fl_flip			; dblbuf: a vertical blank after the flip?
 	beq.s	.w
 .f	move.w	fl_count,d0
 	cmp.w	fl_flipat,d0
