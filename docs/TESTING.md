@@ -75,3 +75,19 @@ Amiga 500 / ACA500 / WinUAE. His CF card has an AGS2 "Game Selector" with all ga
 - To check the 68000 player against the Python renderer: assemble a small program that calls `mt_init` and
   `smk_frame` once a frame (see music/README.md), record 30 s, and compare the loudness envelope with
   `smk.render.render(mod)` (they matched with 0.96 correlation and no tempo drift on Christmas Chaos).
+
+
+### Harness extras (from Stronkie Soccer, 2026-12-12)
+- `OSTOP=1` (with `CHIP1M=1`): the stand-in OS goes to the top of 1 MB chip, so a game with one big chip hunk (Soccer has 590 KB) fits.
+- `prof on` / `prof off` / `prof dump N`: CPU cycles per routine (needs symbols: assemble without `-nosym`).
+- WHDLoad: `resload_LoadFile` (8) and `resload_Relocate` (80) are emulated; note `resload_LoadFileOffset` is offset **76** (52 is resload_Control). Run slaves without `NOSLOW` (with it the slave sits inside the game's base memory).
+- exec `SendIO` / `WaitIO` / `CheckIO`, `AddIntServer` / `RemIntServer` answer 0 (trackdisk reads fail cleanly -> the game's file fallback).
+- `where` also shows return addresses in the first hunk.
+
+### Timing in vAmigaWeb (from Stronkie Soccer)
+The harness blitter is instant, so it can't tell if a frame fits. Measure in the game itself (dev mode):
+count late frames with the CIA-A TOD (vertical blanks) and the lines a frame used with the CIA-B TOD
+(screen lines; `VPOSR` wraps and hides frames that took longer than one). Soccer showed 60 % CPU in
+the harness but 142 % in vAmigaWeb until the HUD redraw was fixed. Headless vAmigaWeb also runs
+slower than real time, so don't judge speed from wall-clock time. AROS needs more memory than
+Kickstart 3.1: a 1 MB-chip-only config does not get past the startup-sequence there; use the default.

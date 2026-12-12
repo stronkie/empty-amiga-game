@@ -118,13 +118,16 @@ static const char *symname(uint32_t a, uint32_t *off) {
 }
 
 /* ---------- fake OS ---------- */
-#define EXECBASE 0x7F000
-#define GFXBASE  0x7F400
-#define DOSBASE  0x7F800
-#define INTBASE  0x7FA00
-#define PROCADDR 0x7FC00
-#define EXITADDR 0x7FE00
-#define GFXCOPINIT 0x7FE10
+/* the stand-in OS sits at the top of the first 512 KB; OSTOP=1 (with CHIP1M) puts it at
+   the top of 1 MB chip instead, so a game can have one big chip hunk (Stronkie Soccer) */
+static uint32_t osbase = 0x7F000;
+#define EXECBASE (osbase)
+#define GFXBASE  (osbase + 0x400)
+#define DOSBASE  (osbase + 0x800)
+#define INTBASE  (osbase + 0xA00)
+#define PROCADDR (osbase + 0xC00)
+#define EXITADDR (osbase + 0xE00)
+#define GFXCOPINIT (osbase + 0xE10)
 
 static int osused = 0;
 static FILE *fh[16];
@@ -138,6 +141,7 @@ static uint8_t *memptr(uint32_t a) {
 static uint32_t rd32(uint32_t a) { uint8_t *p = memptr(a); return p ? (p[0]<<24)|(p[1]<<16)|(p[2]<<8)|p[3] : 0; }
 static uint16_t rd16(uint32_t a) { uint8_t *p = memptr(a); return p ? (p[0]<<8)|p[1] : 0; }
 static void wr32(uint32_t a, uint32_t v) { uint8_t *p = memptr(a); if (p) { p[0]=v>>24; p[1]=v>>16; p[2]=v>>8; p[3]=v; } }
+static void wr8(uint32_t a, uint8_t v) { uint8_t *p = memptr(a); if (p) *p = v; }
 static void wr16(uint32_t a, uint16_t v) { uint8_t *p = memptr(a); if (p) { p[0]=v>>8; p[1]=v; } }
 
 static void readstr(uint32_t a, char *buf, int n) {
@@ -179,6 +183,8 @@ static int os_call(uint32_t pc) {
 		case 216: { extern uint32_t harness_avail(void); res = harness_avail(); break; }   /* AvailMem */
 		case 444: res = 0; break;                            /* OpenDevice ok */
 		case 456: res = 0; break;                            /* DoIO */
+		case 462: case 474: case 468: res = 0; break;          /* SendIO / WaitIO / CheckIO (no disk: io_Error stays 0) */
+		case 168: case 174: res = 0; break;                  /* AddIntServer / RemIntServer */
 		default: err("exec LVO -%d not emulated%s", lvo, 0); break;
 		}
 	} else if (pc >= GFXBASE - 1024 && pc < GFXBASE) {
@@ -242,17 +248,72 @@ static void resload_call(uint32_t off) {
 		fseek(f, d1, SEEK_SET);
 		for (uint32_t k = 0; k < d0; k++) { int c = fgetc(f); if (c == EOF) break; uint8_t *p = memptr(a1 + k); if (!p) { err("resload load outside RAM %06x%s", a1 + k, 0); break; } *p = c; res++; }
 		fclose(f); break;
+	case 8: readstr(a0, nm, 128); hostpath(nm, hp);       /* LoadFile a0 name a1 dest -> d0 size */
+		f = fopen(hp, "rb"); if (!f) { err("resload_LoadFile: no %s%s", nm, 0); break; }
+		for (;;) { int c = fgetc(f); if (c == EOF) break; uint8_t *p = memptr(a1 + res); if (!p) { err("resload load outside RAM %06x%s", a1 + res, 0); break; } *p = c; res++; }
+		fclose(f); fprintf(stderr, "   resload_LoadFile %s %u bytes at %06x\n", nm, res, a1); break;
+	case 80: {  /* Relocate a0 = a hunk file in memory: lay its hunks out from a0 (BSS cleared) and relocate */
+		uint32_t base = a0, n = 0, pos = 0; static uint8_t tmp[0x100000];
+		for (uint32_t k = 0; k < sizeof tmp; k++) { uint8_t *p = memptr(base + k); if (!p) break; tmp[k] = *p; n++; }
+		#define T32(o) ((uint32_t)tmp[o] << 24 | (uint32_t)tmp[(o) + 1] << 16 | (uint32_t)tmp[(o) + 2] << 8 | tmp[(o) + 3])
+		if (T32(0) != 0x3f3) { err("resload_Relocate: not a hunk file%s%s", "", 0); break; }
+		pos = 8; uint32_t tab = T32(pos), first = T32(pos + 4), last = T32(pos + 8); (void)tab; pos += 12;
+		int nh = last - first + 1; uint32_t hb[64], at = base;
+		for (int i = 0; i < nh; i++) { uint32_t sz = (T32(pos) & 0x3fffffff) * 4; pos += 4; hb[i] = at; for (uint32_t k = 0; k < sz; k++) wr8(at + k, 0); at += (sz + 7) & ~7; }
+		int h = -1;
+		while (pos + 4 <= n) {
+			uint32_t t = T32(pos) & 0x3fffffff; pos += 4;
+			if (t == 0x3e9 || t == 0x3ea) { uint32_t c = T32(pos) * 4; pos += 4; h++; for (uint32_t k = 0; k < c; k++) wr8(hb[h] + k, tmp[pos + k]); pos += c; }
+			else if (t == 0x3eb) { pos += 4; h++; }
+			else if (t == 0x3ec) { for (;;) { uint32_t c = T32(pos); pos += 4; if (!c) break; uint32_t th = T32(pos); pos += 4;
+				for (uint32_t k = 0; k < c; k++) { uint32_t o = T32(pos); pos += 4; wr32(hb[h] + o, rd32(hb[h] + o) + hb[th]); } } }
+			else if (t == 0x3f0) { for (;;) { uint32_t c = T32(pos); pos += 4; if (!c) break; pos += c * 4 + 4; } }
+			else if (t == 0x3f2) { if (h + 1 >= nh) break; }
+			else if (t == 0x3f1) { uint32_t c = T32(pos); pos += 4 + c * 4; }
+			else break;
+		}
+		fprintf(stderr, "   resload_Relocate %d hunks at %06x, end %06x\n", nh, base, at); res = at - base; break; }
 	default: err("resload offset %d not emulated%s", off, 0);
 	}
 	m68k_set_reg(M68K_REG_D0, res);
 }
+/* profiler (script: prof on / prof off / prof dump N): CPU cycles per routine */
+static uint32_t *prof = 0; static int profon = 0; static uint32_t prof_lastpc = 0; static int prof_lastc = 0;
+static void prof_hook(uint32_t pc) {
+	int c = m68k_cycles_run();
+	int d = c - prof_lastc; if (d < 0) d = c;
+	if (prof_lastpc < CHIPSIZE) prof[prof_lastpc >> 1] += d;
+	prof_lastc = c; prof_lastpc = pc;
+}
+static int symcmp(const void *a, const void *b);
+static void prof_dump(int n) {
+	/* sum per symbol (symbols sorted by address) */
+	static int idx[20000]; static double tot[20000]; int ns = nsyms;
+	for (int i = 0; i < ns; i++) idx[i] = i;
+	qsort(idx, ns, sizeof(int), symcmp);
+	double all = 0;
+	for (int k = 0; k < ns; k++) {
+		uint32_t a0 = syms[idx[k]].addr, a1 = (k + 1 < ns) ? syms[idx[k + 1]].addr : a0 + 4096;
+		double t = 0; for (uint32_t a = a0; a < a1 && a < CHIPSIZE; a += 2) t += prof[a >> 1];
+		tot[k] = t; all += t;
+	}
+	/* local labels (".x") belong to the routine before them: vasm writes only globals, fine */
+	for (int r = 0; r < n; r++) {
+		int best = -1; for (int k = 0; k < ns; k++) if (tot[k] > 0 && (best < 0 || tot[k] > tot[best])) best = k;
+		if (best < 0) break;
+		printf("  %-24s %10.0f cycles %5.1f%%\n", syms[idx[best]].name, tot[best], 100.0 * tot[best] / all);
+		tot[best] = -1;
+	}
+	printf("  total %.0f cycles\n", all);
+}
 void hook(unsigned int pc) {
+	if (profon) prof_hook(pc);
 	if (pc == poll_addr) poll_frame = frames;
 	if (whd) {
 		if (pc >= resbase && pc < resbase + 256) resload_call(pc - resbase);
 		return;
 	}
-	if (pc >= 0x7E000 && pc < 0x80000) {
+	if (pc >= osbase - 0x1000 && pc < osbase + 0x1000) {
 		if (!osused) osused = 1;
 		os_call(pc);
 	}
@@ -477,7 +538,7 @@ uint32_t harness_avail(void) {
 	if (!noslow) c += SLOWBASE + SLOWSIZE - slowalloc;
 	return c;
 }
-static void chipskip(uint32_t need) { if (chiplimit > 0x80000 && chipalloc < 0x80000 && chipalloc + need > 0x7E000) chipalloc = 0x80000; }
+static void chipskip(uint32_t need) { if (osbase < 0x80000 && chiplimit > 0x80000 && chipalloc < 0x80000 && chipalloc + need > 0x7E000) chipalloc = 0x80000; }
 static uint32_t chipused = 0, otherused = 0;
 
 static uint32_t be32(FILE *f) { uint8_t b[4]; if (fread(b, 1, 4, f) != 4) return 0xffffffff; return (b[0]<<24)|(b[1]<<16)|(b[2]<<8)|b[3]; }
@@ -500,7 +561,7 @@ static int load_exe(const char *fn) {
 		hunksize[i] = bytes;
 		fprintf(stderr, "   hunk %2d %s %7u bytes at %06x\n", i, ischip ? "CHIP" : "any ", bytes, hunkbase[i]);
 	}
-	if (chipalloc > (chiplimit > 0x80000 ? chiplimit - 0x1000 : EXECBASE - 0x2000)) { fprintf(stderr, "!! chip RAM overflow\n"); errors++; }
+	if (chipalloc > (osbase >= 0x80000 ? EXECBASE - 0x1000 : chiplimit > 0x80000 ? chiplimit - 0x1000 : EXECBASE - 0x2000)) { fprintf(stderr, "!! chip RAM overflow\n"); errors++; }
 	int h = -1;
 	for (;;) {
 		uint32_t t = be32(f); if (t == 0xffffffff) break;
@@ -525,6 +586,7 @@ static int load_exe(const char *fn) {
 	return 1;
 }
 static void find_syms(void);
+static int symcmp(const void *a, const void *b) { uint32_t x = syms[*(const int *)a].addr, y = syms[*(const int *)b].addr; return x < y ? -1 : x > y; }
 uint32_t harness_loadseg(const char *fn) {
 	if (!load_exe(fn)) return 0;
 	find_syms();
@@ -719,6 +781,7 @@ int main(int argc, char **argv) {
 	if (argc < 4) { fprintf(stderr, "usage: amiga exe diskdir script [outdir]\n"); return 1; }
 	strcpy(diskdir, argv[2]); if (argc > 4) strcpy(outdir, argv[4]);
 	if (getenv("CHIP1M")) chiplimit = 0x100000;
+	if (getenv("CHIP1M") && getenv("OSTOP")) osbase = 0xFE000;
 	if (getenv("NOSLOW")) noslow = 1;
 	if (getenv("CHIPRESERVE")) chipalloc = strtoul(getenv("CHIPRESERVE"), 0, 0);
 	m68k_init(); m68k_set_cpu_type(M68K_CPU_TYPE_68000);
@@ -786,6 +849,12 @@ script:;
 		else if (!strcmp(cmd, "press")) { int k = keycode(a); if (k >= 0) { pushkey(k); runframes(2); } }
 		else if (!strcmp(cmd, "type")) { for (char *p = a; *p; p++) { int k = (*p == '_') ? 0x40 : keycode((char[]){*p, 0}); if (k >= 0) pushkey(k); } runframes(8 * strlen(a) + 10); }
 		else if (!strcmp(cmd, "shot")) shot(a);
+		else if (!strcmp(cmd, "prof")) {   /* prof on | off | dump N */
+			if (!prof) prof = calloc(CHIPSIZE / 2, sizeof(uint32_t));
+			if (!strcmp(a, "on")) { profon = 1; prof_lastc = m68k_cycles_run(); prof_lastpc = 0xffffffff; }
+			else if (!strcmp(a, "off")) profon = 0;
+			else prof_dump(b[0] ? atoi(b) : 25);
+		}
 		else if (!strcmp(cmd, "dumpw")) {   /* dumpw SYMBOL count: signed words */
 			uint32_t ad = sym(a); int n = atoi(b);
 			for (int i = 0; i < n; i++) printf("%d%c", (int16_t)rd16(ad + i * 2), (i % 23 == 22) ? '\n' : ' ');
@@ -834,7 +903,7 @@ script:;
 		else if (!strcmp(cmd, "hold")) {     /* hold KEY frames */
 			int k = keycode(a); if (keyqh == keyqn) keyqh = keyqn = 0; keyq[keyqn++] = k; runframes(atoi(b)); keyq[keyqn++] = k | 0x80; runframes(6);
 		}
-		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u\n", pc, n, off); { uint32_t sp = m68k_get_reg(NULL, M68K_REG_A7); for (int k = 0; k < 48; k++) { uint32_t v = rd32(sp + k * 2); if (v >= 0xc00000 && v < 0xd00000) { uint32_t o2; const char *n2 = symname(v, &o2); if (n2) printf("  [sp+%d] %06x %s+%u\n", k * 2, v, n2, o2); } } } }
+		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u\n", pc, n, off); { uint32_t sp = m68k_get_reg(NULL, M68K_REG_A7); for (int k = 0; k < 48; k++) { uint32_t v = rd32(sp + k * 2); if ((v >= 0xc00000 && v < 0xd00000) || (v >= hunkbase[0] && v < hunkbase[0] + hunksize[0])) { uint32_t o2; const char *n2 = symname(v, &o2); if (n2) printf("  [sp+%d] %06x %s+%u\n", k * 2, v, n2, o2); } } } }
 		else fprintf(stderr, "unknown command %s\n", cmd);
 	}
 	if (sym_fc) printf("frames run %lld, game frames %u\n", frames, rd32(sym_fc));
