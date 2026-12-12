@@ -53,6 +53,7 @@ fl_install:
 	move.l	a1,$6c(a0)
 	move.w	#$0020,$dff09c
 	move.w	#$c020,$dff09a		; master + VERTB on
+	st	fl_on
 	movem.l	(sp)+,d0-d1/a0-a1/a5-a6
 	rts
 
@@ -61,13 +62,16 @@ fl_getvbr:
 	rte
 
 fl_remove:
+	tst.b	fl_on
+	beq.s	.x
+	sf	fl_on
 	move.l	a0,-(sp)
 	move.l	fl_vbr,a0
 	move.w	#$0020,$dff09a
 	move.l	fl_oldvec,$6c(a0)
 	move.w	#$c020,$dff09a
 	move.l	(sp)+,a0
-	rts
+.x	rts
 
 fl_vbl:
 	btst	#5,$dff01f		; INTREQR: VERTB?
@@ -90,8 +94,23 @@ fl_vbl:
 	rts
 
 ; d0.w = frames since the last call (waits for at least 1, at most FL_MAXSTEP)
+; (before fl_install / after fl_remove it waits for line 300 and returns 1)
 fl_wait:
-	tst.b	fl_flip			; dblbuf: a vertical blank after the flip?
+	tst.b	fl_on			; not installed (yet / any more): wait for
+	bne.s	.on			; line 300 like the old loops did
+	move.l	d1,-(sp)
+.p1	move.l	$dff004,d0
+	and.l	#$1ff00,d0
+	cmp.l	#300<<8,d0
+	beq.s	.p1
+.p2	move.l	$dff004,d0
+	and.l	#$1ff00,d0
+	cmp.l	#300<<8,d0
+	bne.s	.p2
+	move.l	(sp)+,d1
+	moveq	#1,d0
+	rts
+.on	tst.b	fl_flip			; dblbuf: a vertical blank after the flip?
 	beq.s	.w
 .f	move.w	fl_count,d0
 	cmp.w	fl_flipat,d0
@@ -128,17 +147,21 @@ fl_install_os:
 	moveq	#5,d0
 	move.l	4.w,a6
 	jsr	-168(a6)		; AddIntServer
+	st	fl_on
 	movem.l	(sp)+,d0-d1/a0-a1/a6
 	rts
 
 fl_remove_os:
+	tst.b	fl_on
+	beq.s	.x
+	sf	fl_on
 	movem.l	d0-d1/a0-a1/a6,-(sp)
 	lea	fl_is,a1
 	moveq	#5,d0
 	move.l	4.w,a6
 	jsr	-174(a6)		; RemIntServer
 	movem.l	(sp)+,d0-d1/a0-a1/a6
-	rts
+.x	rts
 
 fl_osserver:
 	movem.l	d2-d7/a2-a4,-(sp)

@@ -7,6 +7,7 @@ fl_oldvec	ds.l	1
 fl_vbr		ds.l	1
 fl_flipat	ds.w	1
 fl_flip		ds.b	1
+fl_on		ds.b	1
 	even
 fl_is		ds.b	22		; struct Interrupt for fl_install_os
 	even

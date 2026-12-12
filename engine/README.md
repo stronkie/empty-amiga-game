@@ -24,7 +24,7 @@ Assemble with `-I $AMIGA_TK` (or copy `engine/` into the game's `src/`).
 | # | Item | File | How a game uses it |
 |---|---|---|---|
 | 1 | Speed meter | `perf.s` | `PERF PERF_LOGIC` / `PERF_DRAW` / `PERF_MUSIC` / `PERF_BLIT` marks, `PERF_IDLE` before the frame wait; `perf_set` (d0 = DEV mode on/off) from the DEV toggle. Coloured bands in the background show each part's time; a band running past the bottom = a missed frame |
-| 1 | Frame budget test | `tools/amiga.c` | script: `budget fl_wait` ... `budgetreport name` prints lines per pass, frames per pass and the CPU work as % of a frame (blitter/DMA time not counted: leave 30 % room) |
+| 1 | Frame budget test | `tools/amiga.c` | script: `budget fl_wait` ... `budgetreport name` prints lines per pass, frames per pass and the CPU work as % of a frame (counts the blitter's time - about 2 clocks per word per channel - and roughly the CPU time taken by 5-6 lowres / 3-4 hires bitplanes; still an estimate: leave 15-20 % room). The report also lists where the time went in the slow frames |
 | 2 | Steady 50 Hz loop | `framelock.s` | `fl_install` (or `fl_install_os` for games that keep AmigaOS running, or call `fl_tick` from an own VBL handler), main loop: `fl_wait` -> run the logic d0 times -> draw once. Put `smk_frame` in the VBL hook so music never slows down |
 | 3 | WHDLoad preload | `tools/make_whdload.py` | already writes `PRELOAD` in the icon tooltypes: check own-made WHDLoad icons |
 | 4 | Double buffering | `dblbuf.s` | `db_init` (2 screens + the copper's BPLxPT moves), draw on `db_draw`, `db_flip`, then `fl_wait` |

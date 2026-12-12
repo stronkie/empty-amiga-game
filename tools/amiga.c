@@ -150,7 +150,7 @@ static void readstr(uint32_t a, char *buf, int n) {
 static int done = 0;
 static int whd = 0; static uint32_t resbase = 0;
 static int dos_writes = 0;
-static long blits = 0;
+static long blits = 0; static long long blit_busy_until = 0, blit_cycles = 0;
 static char conq[16][128]; static int conq_n = 0, conq_h = 0;
 static long long delayframes = 0;
 
@@ -375,7 +375,8 @@ static void chipptr_check(int reg, uint32_t v) {
 
 static uint16_t custom_read(uint32_t off) {
 	switch (off) {
-	case 0x002: return dmacon & 0x07ff;
+	case 0x002: { long long now = totalcyc + m68k_cycles_run();     /* BBUSY while the blitter would still be working */
+		return (dmacon & 0x07ff) | ((now < blit_busy_until) ? 0x4000 : 0); }
 	case 0x004: return beam_vpos();
 	case 0x006: return beam_vhpos();
 	case 0x00a: return (mousey << 8) | mousex;
@@ -432,6 +433,11 @@ static void custom_write(uint32_t off, uint16_t v) {
 			for (int i = 0; i < 4; i++) pt[i] += desc ? -md[i] : md[i];
 		}
 		blits++;
+		{ /* blitter time: about 2 CPU clocks per word for each channel used (D, A, B, C; HRM), D-only 2 */
+			int ch = (useA != 0) + (useB != 0) + (useC != 0) + (useD != 0); if (ch < 1) ch = 1;
+			long long now = totalcyc + m68k_cycles_run(), t = (long long)w * h * 2 * ch;
+			if (blit_busy_until < now) blit_busy_until = now;
+			blit_busy_until += t; blit_cycles += t; }
 		break; }
 	}
 	/* audio location low words */
@@ -710,7 +716,7 @@ static long long max_line_cycles = 0;
 
 /* a game with its own level 3 vector ($6c) and VERTB enabled: a real 68000 interrupt (exception frame, RTE returns) */
 static void hw_level3(void) {
-	if (vb_code || whd) return;
+	if (whd || vb_in) return;   /* (an OS VBL server may also be set: the game's own vector still gets its interrupt) */
 	uint32_t vec = rd32(0x6c);
 	if ((intena & 0x4020) != 0x4020 || vec < 0x400 || vec >= 0xf00000) return;
 	uint16_t sr = m68k_get_reg(NULL, M68K_REG_SR);
@@ -723,13 +729,27 @@ static void hw_level3(void) {
 	m68k_set_reg(M68K_REG_SR, (sr & 0xf8ff) | 0x2300);
 	m68k_set_reg(M68K_REG_PC, vec);
 }
+static int cop_bplcon0 = 0;   /* BPLCON0 as the copper sets it (for the DMA model) */
+static void scan_copper(void) {
+	uint32_t pc = cop1lc; cop_bplcon0 = -1;
+	for (int i = 0; i < 600 && pc && pc + 4 < CHIPSIZE; i++, pc += 4) {
+		uint16_t a = rd16(pc), b = rd16(pc + 2);
+		if (a == 0xffff && b == 0xfffe) break;
+		if (!(a & 1) && (a & 0x1fe) == 0x100 && (b >> 12 & 7) > (cop_bplcon0 < 0 ? -1 : (cop_bplcon0 >> 12 & 7))) cop_bplcon0 = b; }
+}
 static void run_frame(void) {
+	scan_copper();
 	vb_interrupt();
 	hw_level3();
 	for (int l = 0; l < LINES && !done; l++) {
 		linestart = totalcyc;
-		int c = m68k_execute(CYC_LINE);
-		totalcyc += c;
+		/* bitplane DMA takes CPU slots on display lines: lowres 5 planes ~18 %, 6 planes ~36 %; hires 3 planes ~18 %, 4 ~36 % (rough model) */
+		int steal = 0;
+		if (dmacon & 0x0100 && vpos >= 0x2c && vpos < 0x12c) {
+			int bc = cop_bplcon0 >= 0 ? cop_bplcon0 : cregs[0x100 >> 1], np = (bc >> 12) & 7, hi = bc & 0x8000;
+			int over = hi ? np - 2 : np - 4; if (over > 0) steal = CYC_LINE * 18 * over / 100; }
+		int c = m68k_execute(CYC_LINE - steal);
+		totalcyc += c + steal;
 		vpos = (vpos + 1) % LINES;
 		if (budget_ls >= 0 && bsn < 40000) bsamp[bsn++] = m68k_get_reg(NULL, M68K_REG_PC);
 		/* keep in step: leftover cycles go to the next line */
@@ -929,6 +949,7 @@ script:;
 		else if (!strcmp(cmd, "budgetreport")) {
 			printf("BUDGET %s passes=%lld longest=%lld lines (%.2f frames, at frame %lld) passes over 1 frame=%lld | frames per pass 1:%lld 2:%lld 3:%lld 4:%lld 5+:%lld",
 				a[0] ? a : "", budget_n, budget_max, budget_max / (double)LINES, budget_maxf, budget_over, budget_hist[1], budget_hist[2], budget_hist[3], budget_hist[4], budget_hist[5]);
+			printf(" | blitter busy %lld cycles total", blit_cycles);
 			if (work_n) printf(" | work avg %.0f%% max %.0f%% of a frame (at frame %lld), %lld over", work_sum * 100.0 / work_n / (CYC_LINE * LINES), work_max * 100.0 / (CYC_LINE * LINES), work_maxf, work_over);
 			printf("\n");
 			if (bslow_n) { long long tot = 0; for (int k = 0; k < bslow_n; k++) tot += bslow_cnt[k];
@@ -937,7 +958,7 @@ script:;
 					if (b < 0) break; printf("  %5.1f%%  %s\n", bslow_cnt[b] * 100.0 / tot, bslow_nm[b]); bslow_cnt[b] = -bslow_cnt[b]; }
 				for (int k = 0; k < bslow_n; k++) if (bslow_cnt[k] < 0) bslow_cnt[k] = -bslow_cnt[k]; } }
 		else if (!strcmp(cmd, "watch")) { if (nwatch < 8) { watch_ad[nwatch] = sym(a) & 0xffffff; snprintf(watch_nm[nwatch], 32, "%s", a); nwatch++; } }
-		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u\n", pc, n, off); }
+		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u sr=%04x intena=%04x intreq=%04x vec6c=%06x vb_code=%x\n", pc, n, off, m68k_get_reg(NULL, M68K_REG_SR), intena, intreq, rd32(0x6c), vb_code); }
 		else fprintf(stderr, "unknown command %s\n", cmd);
 	}
 	if (sym_fc) printf("frames run %lld, game frames %u\n", frames, rd32(sym_fc));
