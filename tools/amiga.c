@@ -994,7 +994,7 @@ script:;
 					if (b < 0) break; printf("  %5.1f%%  %s\n", bslow_cnt[b] * 100.0 / tot, bslow_nm[b]); bslow_cnt[b] = -bslow_cnt[b]; }
 				for (int k = 0; k < bslow_n; k++) if (bslow_cnt[k] < 0) bslow_cnt[k] = -bslow_cnt[k]; } }
 		else if (!strcmp(cmd, "watch")) { if (nwatch < 8) { watch_ad[nwatch] = sym(a) & 0xffffff; snprintf(watch_nm[nwatch], 32, "%s", a); nwatch++; } }
-		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u sr=%04x intena=%04x intreq=%04x vec6c=%06x vb_code=%x\n", pc, n, off, m68k_get_reg(NULL, M68K_REG_SR), intena, intreq, rd32(0x6c), vb_code); }
+		else if (!strcmp(cmd, "where")) { uint32_t off; uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC); const char *n = symname(pc, &off); printf("pc=%06x %s+%u sr=%04x intena=%04x intreq=%04x vec6c=%06x vb_code=%x cop1lc=%06x\n", pc, n, off, m68k_get_reg(NULL, M68K_REG_SR), intena, intreq, rd32(0x6c), vb_code, cop1lc); }
 		else fprintf(stderr, "unknown command %s\n", cmd);
 	}
 	if (sym_fc) printf("frames run %lld, game frames %u\n", frames, rd32(sym_fc));
