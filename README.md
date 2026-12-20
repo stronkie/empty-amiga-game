@@ -26,6 +26,7 @@ Then read, in this order:
 | Folder | What |
 |---|---|
 | `vasm/` | vasm source (unmodified, by Volker Barthelmann; free for M68k AmigaOS targets, also commercial - see `vasm/LICENSE`). `setup.sh` builds `bin/vasmm68k_mot` |
+| `vbcc/` | **vbcc C compiler** (20-12-2026): `sh vbcc/build.sh` builds vbcc + vasm + vlink, no questions; C for game logic + asm for drawing (Stronkie RTS) - see vbcc/README.md |
 | `tools/asm68k.py` | a small Python 68000 assembler (no build step; used by Battleships and Slot Machine) |
 | `tools/adf.py` | read / list / build OFS floppy images (Kickstart 1.3 bootable) |
 | `tools/adfput.py` | replace a file inside an existing .adf in place (keeps icons, protection bits, boot block) |
