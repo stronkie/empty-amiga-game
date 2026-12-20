@@ -9,6 +9,10 @@ Steps (one per line):
     g X Y            pointer to game pixel X,Y (pins the pointer top-left, then moves)
     l / r            left / right click
     k KEY            a key (playwright name: Space, Escape, F5, KeyL ...)
+    kc K1 K2 ...     keys held together (kc Control Alt KeyD)
+    raw 63 64 22     Amiga raw keys (hex) straight into the emulator (CTRL + ALT + D; ALT does not get through kc)
+Env WP_LS = JSON of vAmigaWeb settings set before boot, e.g.
+    {"OPT_CHIP_RAM":"1024","OPT_SLOW_RAM":"0","OPT_FAST_RAM":"0","OPT_AGNUS_REVISION":"ECS_1MB","OPT_CPU_OVERCLOCKING":"0"}
     shell CMD        a RetroShell command (vAmiga)
 The ADF must be in emu/vamigaweb/emu/games/ and serve.py running (see docs/TESTING.md).
 """
@@ -35,6 +39,9 @@ async def main():
         pg = await b.new_page(viewport={'width': 1024, 'height': 900})
         logs = []
         pg.on('console', lambda m: logs.append(m.text))
+        ls = json.loads(os.environ.get('WP_LS', '{}'))     # vAmigaWeb settings, e.g. {"OPT_CHIP_RAM":"1024","OPT_FAST_RAM":"0"}
+        if ls:
+            await pg.add_init_script('(()=>{const s=%s;for(const k in s)localStorage.setItem(k,s[k]);})()' % json.dumps(ls))
         await pg.goto(url)
 
         async def mouse(dx, dy):
@@ -67,6 +74,23 @@ async def main():
                 await pg.keyboard.down(a[1])
                 await pg.wait_for_timeout(150)
                 await pg.keyboard.up(a[1])
+                await pg.wait_for_timeout(200)
+            elif c == 'raw':                      # Amiga raw keys (hex) held in order, then released: raw 63 64 22
+                ks = [int(x, 16) for x in a[1:]]
+                for k in ks:
+                    await pg.evaluate(f"wasm_schedule_key({k},0,1,0)")
+                    await pg.wait_for_timeout(150)
+                for k in reversed(ks):
+                    await pg.evaluate(f"wasm_schedule_key({k},0,0,0)")
+                    await pg.wait_for_timeout(150)
+                await pg.wait_for_timeout(250)
+            elif c == 'kc':                       # key combination: kc Control Alt KeyD
+                for k in a[1:]:
+                    await pg.keyboard.down(k)
+                    await pg.wait_for_timeout(60)
+                await pg.wait_for_timeout(200)
+                for k in reversed(a[1:]):
+                    await pg.keyboard.up(k)
                 await pg.wait_for_timeout(200)
             elif c == 'shell':
                 await pg.evaluate(f'wasm_retro_shell({json.dumps(" ".join(a[1:]))})')

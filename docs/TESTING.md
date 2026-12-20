@@ -109,3 +109,15 @@ away (a feed loop in the table). Peek counters between `bot` calls to see which 
 - Clicks/keys in the harness last only 2-3 frames: count button releases and key presses in the interrupts
   (Stronkie RTS `hw.s`: `_mouse_lrel`, `_key_new`) or a short click is missed when a frame takes long.
 - `peek SYMBOL l` for C `int`/`long` variables (default is a 16-bit word).
+
+### Stock A500 speed and Fast RAM in vAmigaWeb (from Stronkie RTS V1.2, 21-12-2026)
+- `emu/webplay.py`: env `WP_LS` sets vAmigaWeb settings before boot, e.g.
+  `WP_LS='{"OPT_CHIP_RAM":"1024","OPT_SLOW_RAM":"0","OPT_FAST_RAM":"8192","OPT_AGNUS_REVISION":"ECS_1MB","OPT_CPU_OVERCLOCKING":"0"}'`
+  (`OPT_CPU_OVERCLOCKING` 6 = ~42 MHz). Steps `raw 63 64 22` (Amiga raw keys, hex: CTRL + ALT + D) and `kc K1 K2`.
+- The vAmigaWeb default has **2 MB Fast RAM**: speed measured with the default is NOT stock A500 speed (code and
+  logic data load into Fast RAM). AROS does not boot with chip only (nor chip + slow), and with 1 MB Fast AROS fills
+  most of it. To measure stock speed: build the game with every hunk and every buffer in chip (Stronkie RTS:
+  `tools/hunks_chip.py` on the program before crunching + `-DFORCECHIP` in its AllocMem wrapper) and run it with
+  `OPT_FAST_RAM` 8192 - the OS sits in Fast RAM, the game is all in chip like on a stock A500.
+- Real stock-A500 memory (is there room?) can't be checked there: count the program's hunks + AllocMems from the
+  harness log and compare with what Kickstart 3.1 leaves on a 1 MB chip A500, and ask Mark to test.
