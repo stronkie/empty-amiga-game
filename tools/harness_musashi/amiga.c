@@ -185,11 +185,15 @@ static int os_call(uint32_t pc) {
 		case 456: res = 0; break;                            /* DoIO */
 		case 462: case 474: case 468: res = 0; break;          /* SendIO / WaitIO / CheckIO (no disk: io_Error stays 0) */
 		case 168: case 174: res = 0; break;                  /* AddIntServer / RemIntServer */
+		case 30: res = 0; break;                             /* Supervisor (VBR read): 0 */
+		case 624: { uint32_t a0 = m68k_get_reg(NULL, M68K_REG_A0), n = m68k_get_reg(NULL, M68K_REG_D0);   /* CopyMem */
+			for (uint32_t k = 0; k < n; k++) { uint8_t *s_ = memptr(a0 + k), *d_ = memptr(a1 + k); if (s_ && d_) *d_ = *s_; }
+			res = 0; break; }
 		default: err("exec LVO -%d not emulated%s", lvo, 0); break;
 		}
 	} else if (pc >= GFXBASE - 1024 && pc < GFXBASE) {
 		lvo = GFXBASE - pc;
-		if (lvo != 222 && lvo != 270 && lvo != 228) err("gfx LVO -%d not emulated%s", lvo, 0);
+		if (lvo != 222 && lvo != 270 && lvo != 228 && lvo != 456 && lvo != 462) err("gfx LVO -%d not emulated%s", lvo, 0);
 	} else if (pc >= INTBASE - 512 && pc < INTBASE) {
 		lvo = INTBASE - pc;
 	} else if (pc >= DOSBASE - 1024 && pc < DOSBASE) {
@@ -218,6 +222,11 @@ static int os_call(uint32_t pc) {
 			extern uint32_t harness_loadseg(const char *); res = harness_loadseg(hp);
 			fprintf(stderr, "   dos LoadSeg %s -> %s\n", nm, res ? "ok" : "fail"); }
 		else if (lvo == 156) { res = 0; }
+		else if (lvo == 66) {                               /* Seek (from 20-12-2026, Stronkie RTS) */
+			int i = (d1 - 0x100) / 4; res = (uint32_t)-1;
+			if (i > 0 && i < 16 && fh[i]) { long old = ftell(fh[i]); int32_t off = (int32_t)d2, mode = (int32_t)d3;
+				fseek(fh[i], off, mode < 0 ? SEEK_SET : (mode > 0 ? SEEK_END : SEEK_CUR)); res = (uint32_t)old; }
+		}
 		else err("dos LVO -%d not emulated%s", lvo, 0);
 	} else if (pc == EXITADDR) {
 		done = 1; m68k_end_timeslice(); return 1;
@@ -475,7 +484,7 @@ static int inrange_ok(uint32_t a) {
 static uint32_t watch_lo = 0, watch_hi = 0;      /* "watch SYMBOL bytes": report writes there */
 static const char *symname(uint32_t pc, uint32_t *off);
 static void check_vec_write(uint32_t a) {
-	if (a < 0x400 && !(whd && a >= 4 && a < 8)) err("write to vector table at %06x%s", a, 0);
+	if (a < 0x400 && !(whd && a >= 4 && a < 8) && !(a >= 0x64 && a < 0x80)) err("write to vector table at %06x%s", a, 0);
 	if (a >= watch_lo && a < watch_hi) {
 		uint32_t off, pc = m68k_get_reg(NULL, M68K_REG_PPC); const char *n = symname(pc, &off);
 		fprintf(stderr, "   watch: write at %06x (+%u) by pc=%06x %s+%u d0=%08x d1=%08x d4=%08x d5=%08x\n", a, a - watch_lo, pc, n ? n : "?", off, m68k_get_reg(NULL,M68K_REG_D0), m68k_get_reg(NULL,M68K_REG_D1), m68k_get_reg(NULL,M68K_REG_D4), m68k_get_reg(NULL,M68K_REG_D5)); { uint32_t sp=m68k_get_reg(NULL,M68K_REG_A7); for(int i=0;i<12;i++){ uint32_t v=rd32(sp+i*4); if (v>=0xc08000 && v<0xd00000){ uint32_t o; const char*nm=symname(v,&o); fprintf(stderr,"      ret %s+%u\n",nm,o);} } }

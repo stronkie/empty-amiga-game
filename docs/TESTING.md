@@ -99,3 +99,13 @@ near a flipper (upper flippers of Stronkie's Pinball tables 1, 3 and 4 too), and
 (Cursor Down) for 50-63 frames when `BallState` is 1. It stops at game over. Use it for soak tests:
 long games without crashes, balls that get stuck (a ball that stays in one place), scores that run
 away (a feed loop in the table). Peek counters between `bot` calls to see which features got hit.
+
+### Harness extras (from Stronkie RTS, 20-12-2026)
+- `tools/amiga.c`: **level 2 interrupts** for games with their own `$68` keyboard handler (CIA-A serial port), so
+  `press` / `key` reach games that don't poll; exec `CopyMem` (-624) and `AvailMem` (-216); dos `Seek` (-66).
+  `tools/harness_musashi/amiga.c`: `Seek`, `CopyMem`, `Supervisor`, `OwnBlitter`/`DisownBlitter`, writes to `$64-$7f`.
+- vbcc C games: link a test build without `-s` (see stronkie/rts `tools/testbuild.sh`) and export `MouseX`/`MouseY`
+  labels so `mouse` / `clickat` work; `CFLAGS=-Dstatic=` makes every C function show up in `profdump`.
+- Clicks/keys in the harness last only 2-3 frames: count button releases and key presses in the interrupts
+  (Stronkie RTS `hw.s`: `_mouse_lrel`, `_key_new`) or a short click is missed when a frame takes long.
+- `peek SYMBOL l` for C `int`/`long` variables (default is a 16-bit word).

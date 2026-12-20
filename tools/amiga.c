@@ -187,6 +187,10 @@ static int os_call(uint32_t pc) {
 		case 168: if (m68k_get_reg(NULL, M68K_REG_D0) == 5) { vb_code = rd32(a1 + 18); vb_data = rd32(a1 + 14); } res = 0; break;  /* AddIntServer (VERTB) */
 		case 174: vb_code = 0; res = 0; break;               /* RemIntServer */
 		case 456: res = 0; break;                            /* DoIO */
+		case 216: res = 0x60000; break;                      /* AvailMem (from Stronkie RTS, 20-12-2026) */
+		case 624: { uint32_t a0 = m68k_get_reg(NULL, M68K_REG_A0), n = m68k_get_reg(NULL, M68K_REG_D0);   /* CopyMem */
+			for (uint32_t k = 0; k < n; k++) { uint8_t *s_ = memptr(a0 + k), *d_ = memptr(a1 + k); if (s_ && d_) *d_ = *s_; }
+			res = 0; break; }
 		default: err("exec LVO -%d not emulated%s", lvo, 0); break;
 		}
 	} else if (pc >= CIAARES - 64 && pc < CIAARES) {
@@ -733,6 +737,21 @@ static void hw_level3(void) {
 	m68k_set_reg(M68K_REG_SR, (sr & 0xf8ff) | 0x2300);
 	m68k_set_reg(M68K_REG_PC, vec);
 }
+/* level 2 (keyboard via CIA-A serial port) for games with their own $68 vector (from Stronkie RTS, 20-12-2026) */
+static void hw_level2(void) {
+	if (whd || !(cia_icr & 8)) return;
+	uint32_t vec = rd32(0x68);
+	if ((intena & 0x4008) != 0x4008 || vec < 0x400 || vec >= 0xf00000) return;
+	uint16_t sr = m68k_get_reg(NULL, M68K_REG_SR);
+	if (((sr >> 8) & 7) >= 2) return;
+	intreq |= 0x0008;
+	uint32_t sp = m68k_get_reg(NULL, M68K_REG_A7);
+	sp -= 4; wr32(sp, m68k_get_reg(NULL, M68K_REG_PC));
+	sp -= 2; wr16(sp, sr);
+	m68k_set_reg(M68K_REG_A7, sp);
+	m68k_set_reg(M68K_REG_SR, (sr & 0xf8ff) | 0x2200);
+	m68k_set_reg(M68K_REG_PC, vec);
+}
 static int cop_bplcon0 = 0;   /* BPLCON0 as the copper sets it (for the DMA model) */
 static void scan_copper(void) {
 	uint32_t pc = cop1lc; cop_bplcon0 = -1;
@@ -744,6 +763,7 @@ static void scan_copper(void) {
 static void run_frame(void) {
 	scan_copper();
 	vb_interrupt();
+	hw_level2();      /* first: level 3 raises the CPU level and would block it */
 	hw_level3();
 	for (int l = 0; l < LINES && !done; l++) {
 		linestart = totalcyc;
