@@ -187,7 +187,7 @@ static int os_call(uint32_t pc) {
 		case 168: if (m68k_get_reg(NULL, M68K_REG_D0) == 5) { vb_code = rd32(a1 + 18); vb_data = rd32(a1 + 14); } res = 0; break;  /* AddIntServer (VERTB) */
 		case 174: vb_code = 0; res = 0; break;               /* RemIntServer */
 		case 456: res = 0; break;                            /* DoIO */
-		case 216: res = 0x60000; break;                      /* AvailMem (from Stronkie RTS, 20-12-2026) */
+		case 216: { uint32_t fl = m68k_get_reg(NULL, M68K_REG_D1); res = (getenv("STOCK") && (fl & 4)) ? 0 : 0x60000; } break;   /* AvailMem; STOCK=1: no Fast RAM (Stronkie RTS V1.8) */
 		case 624: { uint32_t a0 = m68k_get_reg(NULL, M68K_REG_A0), n = m68k_get_reg(NULL, M68K_REG_D0);   /* CopyMem */
 			for (uint32_t k = 0; k < n; k++) { uint8_t *s_ = memptr(a0 + k), *d_ = memptr(a1 + k); if (s_ && d_) *d_ = *s_; }
 			res = 0; break; }
